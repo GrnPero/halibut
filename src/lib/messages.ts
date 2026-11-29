@@ -31,6 +31,8 @@ export const messages = {
       // Same text for an unknown email and a wrong password, so it never
       // reveals which emails have accounts.
       INVALID_CREDENTIALS: "Email or password is incorrect.",
+      // No wait time: an exact countdown tells an attacker when to resume.
+      TOO_MANY_ATTEMPTS: "Too many sign-in attempts. Try again later.",
       // The password was never checked (refused origin, server down).
       SIGN_IN_FAILED: "Couldn't sign in. Try again.",
     },

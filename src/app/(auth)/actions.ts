@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { LOGIN_PATH, safeNextPath } from "@/features/auth/redirect";
+import { loginThrottle } from "@/features/auth/server/login-throttle";
 import { SignInService } from "@/features/auth/server/sign-in.service";
 import type { SignInState } from "@/features/auth/types";
 import { auth } from "@/server/auth";
@@ -20,12 +21,15 @@ export async function signIn(
   _previous: SignInState,
   form: FormData,
 ): Promise<SignInState> {
-  const error = await new SignInService(auth.api.signInEmail).signIn(
+  const result = await new SignInService(
+    auth.api.signInEmail,
+    loginThrottle,
+  ).signIn(
     { email: form.get("email"), password: form.get("password") },
     await headers(),
   );
 
-  if (error) return { error };
+  if (result.error) return result;
 
   const next = form.get("next");
 

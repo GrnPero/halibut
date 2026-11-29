@@ -1,6 +1,7 @@
 import { APIError } from "better-auth/api";
 import { describe, expect, test, vi } from "vitest";
 
+import type { LoginThrottle } from "@/features/auth/server/login-throttle";
 import { SignInService } from "@/features/auth/server/sign-in.service";
 
 const CREDENTIALS = {
@@ -8,51 +9,78 @@ const CREDENTIALS = {
   password: "correct horse battery staple",
 };
 
-const HEADERS = new Headers();
+const CLIENT_IP = "203.0.113.5";
+
+// The first x-forwarded-for entry is the client; later ones are proxies.
+const HEADERS = new Headers({ "x-forwarded-for": `${CLIENT_IP}, 10.0.0.1` });
 
 /**
- * Builds the service around a fake `auth.api.signInEmail`.
+ * Builds the service around a fake `auth.api.signInEmail` and a fake throttle.
  *
  * @param signInEmail - What the fake does when called.
- * @returns The service and the fake, to assert on.
+ * @param lockedOut - Whether the throttle reports a lockout.
+ * @returns The service and both fakes, to assert on.
  */
-function serviceWith(signInEmail: () => Promise<unknown>) {
+function serviceWith(signInEmail: () => Promise<unknown>, lockedOut = false) {
   const fake = vi.fn(signInEmail);
 
-  return { service: new SignInService(fake), fake };
+  const throttle = {
+    isLockedOut: vi.fn(async () => lockedOut),
+    recordFailure: vi.fn(async () => {}),
+    clear: vi.fn(async () => {}),
+  };
+
+  return {
+    service: new SignInService(fake, throttle as unknown as LoginThrottle),
+    fake,
+    throttle,
+  };
 }
+
+const accept = async () => ({});
+
+const reject = (status: "UNAUTHORIZED" | "FORBIDDEN") => async () => {
+  throw new APIError(status);
+};
 
 describe("SignInService.signIn", () => {
   test("passes the credentials and request headers to Better Auth", async () => {
-    const { service, fake } = serviceWith(async () => ({}));
+    const { service, fake } = serviceWith(accept);
 
     await service.signIn(CREDENTIALS, HEADERS);
 
     expect(fake).toHaveBeenCalledWith({ body: CREDENTIALS, headers: HEADERS });
   });
 
-  test("returns no error when Better Auth accepts", async () => {
-    const { service } = serviceWith(async () => ({}));
+  test("returns no error when Better Auth accepts, and clears the throttle", async () => {
+    const { service, throttle } = serviceWith(accept);
 
-    expect(await service.signIn(CREDENTIALS, HEADERS)).toBeNull();
+    expect(await service.signIn(CREDENTIALS, HEADERS)).toEqual({
+      error: null,
+    });
+    expect(throttle.clear).toHaveBeenCalledWith(CREDENTIALS.email, CLIENT_IP);
   });
 
-  test("reports invalid credentials for a 401", async () => {
-    const { service } = serviceWith(async () => {
-      throw new APIError("UNAUTHORIZED");
-    });
+  test("reports invalid credentials for a 401, and records the failure", async () => {
+    const { service, throttle } = serviceWith(reject("UNAUTHORIZED"));
 
-    expect(await service.signIn(CREDENTIALS, HEADERS)).toBe(
-      "INVALID_CREDENTIALS",
+    expect(await service.signIn(CREDENTIALS, HEADERS)).toEqual({
+      error: "INVALID_CREDENTIALS",
+    });
+    expect(throttle.recordFailure).toHaveBeenCalledWith(
+      CREDENTIALS.email,
+      CLIENT_IP,
     );
   });
 
-  test("reports a failed sign-in for any other refusal", async () => {
-    const { service } = serviceWith(async () => {
-      throw new APIError("FORBIDDEN");
-    });
+  test("reports a failed sign-in for any other refusal, without counting it", async () => {
+    // The password was never checked, so it isn't a guess.
+    const { service, throttle } = serviceWith(reject("FORBIDDEN"));
 
-    expect(await service.signIn(CREDENTIALS, HEADERS)).toBe("SIGN_IN_FAILED");
+    expect(await service.signIn(CREDENTIALS, HEADERS)).toEqual({
+      error: "SIGN_IN_FAILED",
+    });
+    expect(throttle.recordFailure).not.toHaveBeenCalled();
   });
 
   test("reports a failed sign-in when Better Auth throws unexpectedly", async () => {
@@ -60,15 +88,37 @@ describe("SignInService.signIn", () => {
       throw new Error("database down");
     });
 
-    expect(await service.signIn(CREDENTIALS, HEADERS)).toBe("SIGN_IN_FAILED");
+    expect(await service.signIn(CREDENTIALS, HEADERS)).toEqual({
+      error: "SIGN_IN_FAILED",
+    });
   });
 
   test("rejects a missing field without calling Better Auth", async () => {
-    const { service, fake } = serviceWith(async () => ({}));
+    const { service, fake } = serviceWith(accept);
 
     expect(
       await service.signIn({ email: CREDENTIALS.email, password: "" }, HEADERS),
-    ).toBe("INVALID_CREDENTIALS");
+    ).toEqual({ error: "INVALID_CREDENTIALS" });
     expect(fake).not.toHaveBeenCalled();
+  });
+
+  test("refuses while throttled, without calling Better Auth", async () => {
+    const { service, fake } = serviceWith(accept, true);
+
+    expect(await service.signIn(CREDENTIALS, HEADERS)).toEqual({
+      error: "TOO_MANY_ATTEMPTS",
+    });
+    expect(fake).not.toHaveBeenCalled();
+  });
+
+  test("checks the throttle by the first x-forwarded-for address", async () => {
+    const { service, throttle } = serviceWith(accept);
+
+    await service.signIn(CREDENTIALS, HEADERS);
+
+    expect(throttle.isLockedOut).toHaveBeenCalledWith(
+      CREDENTIALS.email,
+      CLIENT_IP,
+    );
   });
 });

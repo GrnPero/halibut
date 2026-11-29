@@ -34,7 +34,20 @@ if (passwordMinLength > passwordMaxLength)
     `PASSWORD_MIN_LENGTH (${passwordMinLength}) must not exceed PASSWORD_MAX_LENGTH (${passwordMaxLength})`,
   );
 
+// Failed sign-ins (≈ Breeze's LoginRequest throttle). Per email and IP:
+// Breeze's 5 tries a minute. Per email across every IP, since the client can
+// fake its IP header: a looser backstop.
+const loginThrottle = {
+  maxAttemptsPerEmailAndIp: positiveIntFromEnv("LOGIN_MAX_ATTEMPTS", 5),
+  windowSecondsPerEmailAndIp: positiveIntFromEnv("LOGIN_WINDOW_SECONDS", 60),
+  maxAttemptsPerEmail: positiveIntFromEnv("LOGIN_MAX_ATTEMPTS_PER_EMAIL", 20),
+  windowSecondsPerEmail: positiveIntFromEnv(
+    "LOGIN_WINDOW_SECONDS_PER_EMAIL",
+    900,
+  ),
+};
+
 /** Every tunable value in the app, grouped by area. */
 export const config = {
-  auth: { passwordMinLength, passwordMaxLength },
+  auth: { passwordMinLength, passwordMaxLength, loginThrottle },
 } as const;

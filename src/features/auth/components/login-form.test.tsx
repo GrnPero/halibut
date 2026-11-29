@@ -54,6 +54,7 @@ describe("LoginForm", () => {
 
   test.each([
     ["wrong credentials", "INVALID_CREDENTIALS"],
+    ["too many attempts", "TOO_MANY_ATTEMPTS"],
     ["any other failure", "SIGN_IN_FAILED"],
   ] as const)("shows the message for %s", async (_label, error) => {
     renderForm(async () => ({ error }));

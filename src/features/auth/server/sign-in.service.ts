@@ -3,7 +3,9 @@ import "server-only";
 import { APIError } from "better-auth/api";
 
 import { signInSchema } from "@/features/auth/schemas";
-import type { SignInErrorCode } from "@/features/auth/types";
+import type { LoginThrottle } from "@/features/auth/server/login-throttle";
+import type { SignInState } from "@/features/auth/types";
+import { clientIp } from "@/server/request";
 
 const UNAUTHORIZED = 401;
 
@@ -15,41 +17,60 @@ type SignInEmail = (request: {
 
 /**
  * Signs users in with email and password, on the server. Better Auth checks
- * the password and creates the session; this validates the input and
- * translates its errors (≈ Breeze's LoginRequest around Auth::attempt).
+ * the password and creates the session; this validates the input, throttles
+ * failed attempts and translates Better Auth's errors (≈ Breeze's
+ * LoginRequest around Auth::attempt).
  */
 export class SignInService {
   /**
    * @param signInEmail - `auth.api.signInEmail` in the app, a fake in tests.
    *   With the `nextCookies()` plugin it sets the session cookie itself.
+   * @param throttle - Counts failed attempts per email and IP.
    */
-  constructor(private readonly signInEmail: SignInEmail) {}
+  constructor(
+    private readonly signInEmail: SignInEmail,
+    private readonly throttle: LoginThrottle,
+  ) {}
 
   /**
-   * Checks the credentials with Better Auth, which sets the session cookie on
-   * success.
+   * Checks the throttle, then the credentials with Better Auth, which sets
+   * the session cookie on success.
    *
    * @param input - Email and password, not yet validated.
-   * @param headers - The incoming request's headers, for Better Auth's checks.
-   * @returns Null on success, otherwise why it failed.
+   * @param headers - The incoming request's headers, for Better Auth's checks
+   *   and the client IP.
+   * @returns `{ error: null }` on success, otherwise why it failed.
    */
   async signIn(
     input: { email: unknown; password: unknown },
     headers: Headers,
-  ): Promise<SignInErrorCode | null> {
+  ): Promise<SignInState> {
     const parsed = signInSchema.safeParse(input);
 
-    if (!parsed.success) return "INVALID_CREDENTIALS";
+    if (!parsed.success) return { error: "INVALID_CREDENTIALS" };
+
+    const { email } = parsed.data;
+    // Fakeable (see clientIp); the throttle's per-email layer covers that.
+    const ip = clientIp(headers);
+
+    if (await this.throttle.isLockedOut(email, ip))
+      return { error: "TOO_MANY_ATTEMPTS" };
 
     try {
       await this.signInEmail({ body: parsed.data, headers });
     } catch (error) {
-      // Only a 401 means the credentials were checked and wrong.
-      return error instanceof APIError && error.statusCode === UNAUTHORIZED
-        ? "INVALID_CREDENTIALS"
-        : "SIGN_IN_FAILED";
+      // Only a 401 means the password was checked and wrong, so only it counts.
+      if (error instanceof APIError && error.statusCode === UNAUTHORIZED) {
+        await this.throttle.recordFailure(email, ip);
+
+        return { error: "INVALID_CREDENTIALS" };
+      }
+
+      return { error: "SIGN_IN_FAILED" };
     }
 
-    return null;
+    await this.throttle.clear(email, ip);
+
+    return { error: null };
   }
 }

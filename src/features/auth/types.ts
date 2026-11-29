@@ -1,5 +1,6 @@
 /** Why a sign-in failed; keys of `messages.login.errors`. */
-export type SignInErrorCode = "INVALID_CREDENTIALS" | "SIGN_IN_FAILED";
+export type SignInErrorCode =
+  "INVALID_CREDENTIALS" | "TOO_MANY_ATTEMPTS" | "SIGN_IN_FAILED";
 
 /** What the sign-in Server Action hands back to the form. */
 export type SignInState = { error: SignInErrorCode | null };

@@ -103,7 +103,7 @@ Quick in-and-out view of one job. Opens over the Home list.
 
 - Email and password. No sign-up link: accounts are created from the command line.
 - shadcn/ui's `login-01` block, without its sign-up, forgot-password and social-login parts. Better Auth has no official UI; the third-party Better Auth UI package was turned down because it's built on Radix, and this project uses base-ui.
-- Wrong email or password: "Email or password is incorrect." (the same for both, so it never reveals which emails have accounts). Any other failure: "Couldn't sign in. Try again."
+- Wrong email or password: "Email or password is incorrect." (the same for both, so it never reveals which emails have accounts). Too many failed attempts: "Too many sign-in attempts. Try again later." (no wait time, so an attacker doesn't learn when to resume) Any other failure: "Couldn't sign in. Try again."
 - After signing in, go to the `?next=` path if it's on this site, otherwise Jobs.
 
 ---

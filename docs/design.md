@@ -184,6 +184,27 @@ however it is triggered.
     unknown email and a wrong password). Anything else becomes
     `SIGN_IN_FAILED` ("Couldn't sign in. Try again."), because the password
     was never checked.
+  - **Throttling.** Better Auth's rate limiter only covers HTTP requests to
+    `/api/auth/*` (and is off outside production); its docs say `auth.api`
+    calls aren't rate-limited. So `SignInService` uses `LoginThrottle`
+    (`src/features/auth/server/login-throttle.ts`), built on
+    `rate-limiter-flexible`'s in-memory store (≈ Breeze's `LoginRequest`
+    throttle). Before calling Better Auth it checks two counts of failed
+    sign-ins (401s only):
+    - per email and IP: 5 per 60 seconds (`LOGIN_MAX_ATTEMPTS`,
+      `LOGIN_WINDOW_SECONDS`), cleared on success
+    - per email from any IP: 20 per 900 seconds
+      (`LOGIN_MAX_ATTEMPTS_PER_EMAIL`, `LOGIN_WINDOW_SECONDS_PER_EMAIL`).
+      The IP comes from `x-forwarded-for`, which Next fills from the socket
+      only when the client didn't send one, so it can be faked; this layer
+      catches that. Its cost: anyone who can reach the app can lock an email
+      out for up to 15 minutes.
+
+    Past either limit the form shows "Too many sign-in attempts. Try again
+    later." It names no wait time, so an attacker doesn't learn when to
+    resume. The counts live in memory, so they reset when the server
+    restarts.
+
   - On success it redirects to `?next=` if `safeNextPath()`
     (`src/features/auth/redirect.ts`) accepts it: a path starting with a
     single `/`. Anything else, such as `//evil.com` or `https://…`, goes to
@@ -687,9 +708,9 @@ Describes the repo after the pull request that adds this document (branch
 | Prisma client             | `src/server/db/prisma.ts` creates one client with the `PrismaPg` adapter and reuses it across hot reloads. It imports `server-only`, so client code can't import it. This is the client every server file should import                                                                                                                                                                                                                                                                                                                               |
 | Prisma config             | `prisma.config.ts` reads `DATABASE_URL`, sets the migrations folder, and runs `prisma/seed.ts` with `tsx` for `prisma db seed`                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Schema                    | `prisma/schema.prisma` has the ten Halibut models and Better Auth's four. The client is generated to `generated/prisma` at the repo root, which is ignored by git, and imported as `@generated/prisma/client`                                                                                                                                                                                                                                                                                                                                         |
-| Auth                      | `better-auth` 1.7.25 (pinned exactly, with `@better-auth/core`), configured in `src/server/auth.ts` (section 4) and served at `/api/auth/*`. Accounts come from `npm run user:create` (`scripts/user-create.ts` → `AccountService`)                                                                                                                                                                                                                                                                                                                   |
+| Auth                      | `better-auth` 1.7.25 (pinned exactly, with `@better-auth/core`), configured in `src/server/auth.ts` (section 4) and served at `/api/auth/*`. Accounts come from `npm run user:create` (`scripts/user-create.ts` → `AccountService`). Failed sign-ins are throttled with `rate-limiter-flexible` 11.4.1 (pinned exactly; in-memory store)                                                                                                                                                                                                              |
 | Validation and evaluation | `src/lib/enums.ts` and `src/features/evaluation/schemas.ts`, using `zod`                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Config                    | `src/server/config.ts` holds tunable values read from env vars with defaults; so far the password length limits                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Config                    | `src/server/config.ts` holds tunable values read from env vars with defaults; so far the password length limits and the sign-in throttle limits                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Seed                      | `prisma/seed.ts` reads `.env` and calls `runSeed()` in `prisma/seeder.ts`: three search areas and the first framework version, for the account in `SEED_USER_EMAIL`                                                                                                                                                                                                                                                                                                                                                                                   |
 | Integration tests         | `npm run test:integration` runs `tests/integration/*.integration.test.ts` with `vitest.integration.config.mts` against `halibut_test` (`DATABASE_URL_TEST`). The global setup refuses any database not named `*_test` and runs `prisma migrate deploy`; `truncateAll()` empties the tables before each test. CI runs them in an `integration` job with a pgvector service                                                                                                                                                                             |
 | Framework                 | `prompts/job-evaluation-framework.example.md` is committed. Your own `prompts/job-evaluation-framework.md` is ignored by git                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -776,13 +797,12 @@ lists them and the API keys.
 | `npm run user:create` on `halibut_test`, password piped on stdin                                                                                                                                          | A valid password creates the user and a `credential` account, and `npm run db:seed` then seeds it. A taken email (any case), a short, weak or breached password, a bad email and missing flags each print their error and exit 1. With Postgres stopped it prints the database error and the `npm run db:up` hint      |
 | `/login` submitted without JavaScript (from `127.0.0.1`, where the dev server blocks the scripts), fake credentials                                                                                       | A POST, nothing in the URL; the page comes back with "Email or password is incorrect."                                                                                                                                                                                                                                 |
 | Signing in and out at `localhost:3000` with an account from `npm run user:create`, by hand                                                                                                                | Signing in lands on Jobs; Sign out lands on `/login`                                                                                                                                                                                                                                                                   |
+| Sign-in throttle, by replaying the no-JavaScript form submit against `npm run dev` with a made-up email                                                                                                   | Attempts 1–5: "Email or password is incorrect."; the 6th: "Too many sign-in attempts. Try again later." With a different fake `x-forwarded-for` on each request, the email+IP limit is bypassed, and the per-email limit blocks the 20th failure for about 15 minutes                                                  |
 
 **Not checked:**
 
 - **Every outside service:** JSearch, Gmail, Claude and the embeddings
   provider. No ingestion or evaluation code exists yet.
-- **Rate limiting on `/login`.** It's unconfirmed whether Better Auth's rate
-  limiter is on in development. It would show "Couldn't sign in. Try again."
 
 ## 15. Risks and known limits
 
