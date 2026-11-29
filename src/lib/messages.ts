@@ -27,8 +27,13 @@ export const messages = {
     passwordLabel: "Password",
     submit: "Sign in",
     submitting: "Signing in…",
-    // One message for every failure, so it never reveals which emails exist.
-    invalidCredentials: "Email or password is incorrect.",
+    errors: {
+      // Same text for an unknown email and a wrong password, so it never
+      // reveals which emails have accounts.
+      INVALID_CREDENTIALS: "Email or password is incorrect.",
+      // The password was never checked (refused origin, server down).
+      SIGN_IN_FAILED: "Couldn't sign in. Try again.",
+    },
   },
   // npm run user:create. Too short, too long, invalid email and email taken
   // reuse Better Auth's own texts (BASE_ERROR_CODES).

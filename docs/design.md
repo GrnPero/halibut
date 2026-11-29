@@ -137,8 +137,8 @@ however it is triggered.
   plain client stays inside `src/server/db/`. The adapter has
   `transaction: true`; without it, Better Auth's `runWithTransaction` runs each
   step on its own and a failed step leaves the earlier ones behind. `src/app/api/auth/[...all]/route.ts`
-  serves `/api/auth/*`, and `src/lib/auth-client.ts` is the browser client for
-  the login form.
+  serves `/api/auth/*`. There is no browser auth client: sign-in and sign-out
+  are Server Actions that call `auth.api` on the server.
 
 - **No sign-up page.** `emailAndPassword.disableSignUp` is on. Tested: with it
   on, Better Auth's own sign-up call is refused even from server code. Accounts
@@ -166,6 +166,33 @@ however it is triggered.
   wrong password is rejected, and a failed credential insert rolls the user
   back.
 
+- **Login.** `/login` (`src/app/(auth)/login/page.tsx`) is shadcn/ui's `login-01`
+  block without sign-up, forgot password or social login. Better Auth has no
+  official UI; the third-party Better Auth UI was turned down because it's
+  built on Radix (this project uses base-ui) and pulls in TanStack Query,
+  react-hook-form and more.
+  - The form posts to the `signIn` Server Action
+    (`src/app/(auth)/actions.ts`), so it works before
+    JavaScript loads and the password never ends up in the URL. A form that
+    signs in from an `onSubmit` handler falls back to a GET submit when
+    JavaScript doesn't load, which puts the password in the URL.
+  - The action calls `SignInService.signIn()`
+    (`src/features/auth/server/sign-in.service.ts`). It checks the input's
+    shape and calls `auth.api.signInEmail`, which checks the password; with
+    `nextCookies()` it also sets the session cookie. A 401 becomes
+    `INVALID_CREDENTIALS` ("Email or password is incorrect.", the same for an
+    unknown email and a wrong password). Anything else becomes
+    `SIGN_IN_FAILED` ("Couldn't sign in. Try again."), because the password
+    was never checked.
+  - On success it redirects to `?next=` if `safeNextPath()`
+    (`src/features/auth/redirect.ts`) accepts it: a path starting with a
+    single `/`. Anything else, such as `//evil.com` or `https://…`, goes to
+    `/`.
+- **Sign out.** The nav's button is a one-button form posting to the
+  `signOut` Server Action, next to `signIn`. It calls `auth.api.signOut`, then
+  redirects to `/login`. Better Auth always clears the session cookie there;
+  a failed database delete is logged, not thrown. The main layout passes the
+  action down to the nav, so components never import from `src/app/`.
 - **Route protection.** `proxy.ts` (Next.js 16's name for middleware) sends
   anyone without a session cookie to `/login`. Following the Next.js docs, it is
   not the only check: every Server Action and Route Handler calls a
@@ -553,15 +580,15 @@ each build step reaches them; none of them change the schema.
 Tracked as open questions 5 to 10 in [`screen-spec.md`](./screen-spec.md), to become
 backlog tickets. Login is covered.
 
-| Feature                    | In the schema as                                                | What the screens lack                                                                                                    |
-| -------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Radius filter              | `SearchArea`                                                    | A way to pick a home base on the Jobs page, and somewhere to add or edit areas                                           |
-| Hidden jobs                | `Job.passedHardFilters`, `Job.filterReasons`, `Job.dismissedAt` | A "show hidden" toggle (the only way to undo a Not interested), and the reason shown on the job                          |
-| Fetch status               | `IngestRun`                                                     | A "last fetched" line or per-source status near Search more                                                              |
-| Jobs without a description | `Job.description` is null                                       | A way to paste the description into the Job Detail modal                                                                 |
-| Unread state               | `Job.viewedAt`                                                  | Styling only: unopened jobs shown bold                                                                                   |
-| Login                      | `User`, `Session`, `Account`                                    | Covered: the screen spec now has a `/login` page (a ready-made shadcn/ui or Better Auth UI form) and Sign out in the nav |
-| Search terms               | `Resume.searchTerms`                                            | The Upload Resume modal has no field for them                                                                            |
+| Feature                    | In the schema as                                                | What the screens lack                                                                                  |
+| -------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Radius filter              | `SearchArea`                                                    | A way to pick a home base on the Jobs page, and somewhere to add or edit areas                         |
+| Hidden jobs                | `Job.passedHardFilters`, `Job.filterReasons`, `Job.dismissedAt` | A "show hidden" toggle (the only way to undo a Not interested), and the reason shown on the job        |
+| Fetch status               | `IngestRun`                                                     | A "last fetched" line or per-source status near Search more                                            |
+| Jobs without a description | `Job.description` is null                                       | A way to paste the description into the Job Detail modal                                               |
+| Unread state               | `Job.viewedAt`                                                  | Styling only: unopened jobs shown bold                                                                 |
+| Login                      | `User`, `Session`, `Account`                                    | Covered: the screen spec now has a `/login` page (shadcn/ui's `login-01` form) and Sign out in the nav |
+| Search terms               | `Resume.searchTerms`                                            | The Upload Resume modal has no field for them                                                          |
 
 Suggested way to cover most of these: a filter bar under the resume tabs on the
 Jobs page (home base, remote only, show hidden) with a "last fetched" line
@@ -747,13 +774,15 @@ lists them and the API keys.
 | `docker-compose.yml` started (`npm run db:up`)                                                                                                                                                            | Healthy; pgvector 0.8.7                                                                                                                                                                                                                                                                                                |
 | The init migration, through `npm run db:reset` on an empty database                                                                                                                                       | Applies with no errors. uuid IDs, `vector(1536)` on `Job.embedding` and `Resume.embedding`, the per-user unique indexes, and `ON DELETE CASCADE` on every `userId`. Deleting a user with a company, job, framework, evaluation and application removes all of them. `prisma migrate diff --exit-code` reports no drift |
 | `npm run user:create` on `halibut_test`, password piped on stdin                                                                                                                                          | A valid password creates the user and a `credential` account, and `npm run db:seed` then seeds it. A taken email (any case), a short, weak or breached password, a bad email and missing flags each print their error and exit 1. With Postgres stopped it prints the database error and the `npm run db:up` hint      |
+| `/login` submitted without JavaScript (from `127.0.0.1`, where the dev server blocks the scripts), fake credentials                                                                                       | A POST, nothing in the URL; the page comes back with "Email or password is incorrect."                                                                                                                                                                                                                                 |
+| Signing in and out at `localhost:3000` with an account from `npm run user:create`, by hand                                                                                                                | Signing in lands on Jobs; Sign out lands on `/login`                                                                                                                                                                                                                                                                   |
 
 **Not checked:**
 
 - **Every outside service:** JSearch, Gmail, Claude and the embeddings
   provider. No ingestion or evaluation code exists yet.
-- **Signing in through the app.** Accounts can be created with
-  `npm run user:create`, but there is no login page yet (sc-176).
+- **Rate limiting on `/login`.** It's unconfirmed whether Better Auth's rate
+  limiter is on in development. It would show "Couldn't sign in. Try again."
 
 ## 15. Risks and known limits
 

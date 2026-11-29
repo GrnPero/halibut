@@ -25,7 +25,7 @@ Shared layout in `src/app/(main)/layout.tsx`, used by every page except `/login`
   - For now: Lucide's "fish" icon at 32px, in `public/logo.svg`. It follows the OS light/dark theme.
   - Later: a hand-drawn halibut (the girlfriend's art). Keep the slot square, and replace `public/logo.svg` so swapping it is a one-file change.
 - **Center/left: nav links:** Jobs (`/`), Applications (`/applications`). Highlight the active link; Jobs stays highlighted on `/jobs/[id]`.
-- **Right: Upload Resume** (opens the modal, sc-190) and **Sign out** (sc-176). Both render now but do nothing until those stories.
+- **Right: Upload Resume** (opens the modal, sc-190) and **Sign out**, which ends the session and goes to `/login`. Upload Resume renders now but does nothing until sc-190.
 - No per-page buttons in the nav.
 
 ### Page header (per page)
@@ -102,8 +102,9 @@ Quick in-and-out view of one job. Opens over the Home list.
 ## 5. Login — `/login`
 
 - Email and password. No sign-up link: accounts are created from the command line.
-- Use a ready-made login form rather than designing one: shadcn/ui's `login-01` block, wired to Better Auth, or Better Auth UI's shadcn components.
-- After signing in, go to Jobs.
+- shadcn/ui's `login-01` block, without its sign-up, forgot-password and social-login parts. Better Auth has no official UI; the third-party Better Auth UI package was turned down because it's built on Radix, and this project uses base-ui.
+- Wrong email or password: "Email or password is incorrect." (the same for both, so it never reveals which emails have accounts). Any other failure: "Couldn't sign in. Try again."
+- After signing in, go to the `?next=` path if it's on this site, otherwise Jobs.
 
 ---
 

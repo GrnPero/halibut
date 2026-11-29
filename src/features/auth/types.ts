@@ -1,0 +1,11 @@
+/** Why a sign-in failed; keys of `messages.login.errors`. */
+export type SignInErrorCode = "INVALID_CREDENTIALS" | "SIGN_IN_FAILED";
+
+/** What the sign-in Server Action hands back to the form. */
+export type SignInState = { error: SignInErrorCode | null };
+
+/** The sign-in Server Action's signature, as `useActionState` calls it. */
+export type SignInAction = (
+  previous: SignInState,
+  form: FormData,
+) => Promise<SignInState>;

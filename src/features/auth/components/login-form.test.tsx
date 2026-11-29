@@ -1,44 +1,26 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRouter, useSearchParams } from "next/navigation";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import { LoginForm } from "@/features/auth/components/login-form";
-import { HOME_PATH } from "@/features/auth/redirect";
-import { authClient } from "@/lib/auth-client";
+import type { SignInAction } from "@/features/auth/types";
 import { messages } from "@/lib/messages";
-
-vi.mock("next/navigation", () => ({
-  useRouter: vi.fn(),
-  useSearchParams: vi.fn(),
-}));
-
-// The real client fetches /api/auth, and no server runs in unit tests.
-// Real sign-in is covered in tests/integration/auth.integration.test.ts.
-vi.mock("@/lib/auth-client", () => ({
-  authClient: { signIn: { email: vi.fn() } },
-}));
 
 const EMAIL = "someone@example.test";
 const PASSWORD = "correct horse battery staple";
 
-const router = { replace: vi.fn(), refresh: vi.fn() };
-const signInEmail = vi.mocked(authClient.signIn.email);
-
 /**
- * Renders the form as if the page URL had the given query string.
+ * Renders the form with a fake Server Action.
  *
- * @param query - The query string, without the leading "?".
+ * @param action - Stands in for the real action in src/app/(auth)/login.
+ * @param next - The `?next=` value the page passes down.
  */
-function renderWithQuery(query = "") {
-  vi.mocked(useSearchParams).mockReturnValue(
-    new URLSearchParams(query) as ReturnType<typeof useSearchParams>,
-  );
-  render(<LoginForm />);
+function renderForm(action: SignInAction, next?: string) {
+  render(<LoginForm action={action} next={next} />);
 }
 
 /** Fills in the email and password and submits the form. */
-async function signIn() {
+async function submit() {
   const user = userEvent.setup();
 
   await user.type(screen.getByLabelText(messages.login.emailLabel), EMAIL);
@@ -49,93 +31,37 @@ async function signIn() {
   await user.click(screen.getByRole("button", { name: messages.login.submit }));
 }
 
-/** Makes the next sign-in call succeed. */
-function acceptSignIn() {
-  signInEmail.mockResolvedValue({ data: {}, error: null } as never);
-}
-
 describe("LoginForm", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(useRouter).mockReturnValue(
-      router as unknown as ReturnType<typeof useRouter>,
-    );
-  });
-
   test("has no sign-up or forgot-password links", () => {
-    renderWithQuery();
+    renderForm(vi.fn());
 
     expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 
-  test("sends the email and password to Better Auth", async () => {
-    acceptSignIn();
-    renderWithQuery();
+  test("sends the email, password and next path to the action", async () => {
+    const action = vi.fn<SignInAction>(async () => ({ error: null }));
 
-    await signIn();
+    renderForm(action, "/applications");
+    await submit();
 
-    expect(signInEmail).toHaveBeenCalledWith({
-      email: EMAIL,
-      password: PASSWORD,
-    });
+    await waitFor(() => expect(action).toHaveBeenCalled());
+    const form = action.mock.calls[0][1];
+
+    expect(form.get("email")).toBe(EMAIL);
+    expect(form.get("password")).toBe(PASSWORD);
+    expect(form.get("next")).toBe("/applications");
   });
 
-  test("shows the generic message when sign-in is rejected", async () => {
-    signInEmail.mockResolvedValue({
-      data: null,
-      error: { status: 401, message: "Invalid email or password" },
-    } as never);
-    renderWithQuery();
+  test.each([
+    ["wrong credentials", "INVALID_CREDENTIALS"],
+    ["any other failure", "SIGN_IN_FAILED"],
+  ] as const)("shows the message for %s", async (_label, error) => {
+    renderForm(async () => ({ error }));
 
-    await signIn();
+    await submit();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      messages.login.invalidCredentials,
+      messages.login.errors[error],
     );
-    expect(router.replace).not.toHaveBeenCalled();
-  });
-
-  test("shows the generic message and re-enables when the request fails", async () => {
-    signInEmail.mockRejectedValue(new Error("network down"));
-    renderWithQuery();
-
-    await signIn();
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      messages.login.invalidCredentials,
-    );
-    expect(
-      screen.getByRole("button", { name: messages.login.submit }),
-    ).toBeEnabled();
-  });
-
-  test("goes home after signing in without a next path", async () => {
-    acceptSignIn();
-    renderWithQuery();
-
-    await signIn();
-
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(HOME_PATH));
-    expect(router.refresh).toHaveBeenCalled();
-  });
-
-  test("goes to a same-origin next path after signing in", async () => {
-    acceptSignIn();
-    renderWithQuery("next=/applications");
-
-    await signIn();
-
-    await waitFor(() =>
-      expect(router.replace).toHaveBeenCalledWith("/applications"),
-    );
-  });
-
-  test("ignores a next path that leaves the site", async () => {
-    acceptSignIn();
-    renderWithQuery("next=//evil.com");
-
-    await signIn();
-
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(HOME_PATH));
   });
 });

@@ -34,3 +34,17 @@ export const createUserSchema = z.object({
 
 /** Validated input for creating an account. */
 export type CreateUserInput = z.infer<typeof createUserSchema>;
+
+/**
+ * Input for signing in. Only checks the shape: the password rules apply to new
+ * passwords, and telling a user which rule failed here would leak them.
+ */
+export const signInSchema = z.object({
+  // Better Auth answers a malformed email with 400, not 401; catch it here so
+  // it gets the wrong-credentials message too.
+  email: z.string().trim().toLowerCase().pipe(z.email()),
+  password: z.string().min(1),
+});
+
+/** Validated input for signing in. */
+export type SignInInput = z.infer<typeof signInSchema>;

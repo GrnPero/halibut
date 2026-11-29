@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
-import { type FormEvent, useState } from "react";
+import { useActionState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -18,57 +17,28 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { safeNextPath } from "@/features/auth/redirect";
-import { authClient } from "@/lib/auth-client";
+import type { SignInAction, SignInState } from "@/features/auth/types";
 import { messages } from "@/lib/messages";
 
-const NEXT_PARAM = "next";
+const INITIAL_STATE: SignInState = { error: null };
 
 /**
  * The email and password form (shadcn's login-01 block, without sign-up,
- * forgot password or social login). On success it goes to `?next=` when that
- * is a path on this site, otherwise home.
+ * forgot password or social login). It posts to a Server Action, so it works
+ * before JavaScript loads and never puts the password in the URL.
  *
+ * @param props.action - The sign-in Server Action.
+ * @param props.next - The raw `?next=` value; the action checks it.
  * @returns The sign-in card.
  */
-export function LoginForm() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-
-    setPending(true);
-    setFailed(false);
-
-    let signedIn = false;
-
-    try {
-      const { error } = await authClient.signIn.email({
-        email: String(form.get("email")),
-        password: String(form.get("password")),
-      });
-
-      signedIn = !error;
-    } catch {
-      // A network failure gets the same message: there's nothing else to do.
-      signedIn = false;
-    }
-
-    if (!signedIn) {
-      setFailed(true);
-      setPending(false);
-
-      return;
-    }
-
-    router.replace(safeNextPath(searchParams.get(NEXT_PARAM)));
-    // Re-renders server components so they see the new session cookie.
-    router.refresh();
-  }
+export function LoginForm({
+  action,
+  next,
+}: {
+  action: SignInAction;
+  next?: string;
+}) {
+  const [state, formAction, pending] = useActionState(action, INITIAL_STATE);
 
   return (
     <Card className="w-full max-w-sm">
@@ -77,7 +47,8 @@ export function LoginForm() {
         <CardDescription>{messages.login.description}</CardDescription>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit}>
+        <form action={formAction}>
+          {next && <input type="hidden" name="next" value={next} />}
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="email">
@@ -103,8 +74,8 @@ export function LoginForm() {
                 required
               />
             </Field>
-            {failed && (
-              <FieldError>{messages.login.invalidCredentials}</FieldError>
+            {state.error && (
+              <FieldError>{messages.login.errors[state.error]}</FieldError>
             )}
             <Field>
               <Button type="submit" disabled={pending}>
