@@ -53,18 +53,19 @@ export class SignInService {
     // Fakeable (see clientIp); the throttle's per-email layer covers that.
     const ip = clientIp(headers);
 
-    if (await this.throttle.isLockedOut(email, ip))
+    // Counted before the password check, so parallel guesses can't slip past.
+    if (!(await this.throttle.tryAttempt(email, ip)))
       return { error: "TOO_MANY_ATTEMPTS" };
 
     try {
       await this.signInEmail({ body: parsed.data, headers });
     } catch (error) {
-      // Only a 401 means the password was checked and wrong, so only it counts.
-      if (error instanceof APIError && error.statusCode === UNAUTHORIZED) {
-        await this.throttle.recordFailure(email, ip);
-
+      // A 401 means the password was checked and wrong: the attempt stays counted.
+      if (error instanceof APIError && error.statusCode === UNAUTHORIZED)
         return { error: "INVALID_CREDENTIALS" };
-      }
+
+      // Anything else never checked the password, so it isn't a guess.
+      await this.throttle.refund(email, ip);
 
       return { error: "SIGN_IN_FAILED" };
     }

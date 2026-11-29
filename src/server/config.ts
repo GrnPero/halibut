@@ -47,7 +47,29 @@ const loginThrottle = {
   ),
 };
 
+// The address the app is served at. Better Auth reads the same variable.
+const appOrigin = originFromEnv("BETTER_AUTH_URL", "http://localhost:3000");
+
 /** Every tunable value in the app, grouped by area. */
 export const config = {
+  app: { origin: appOrigin },
   auth: { passwordMinLength, passwordMaxLength, loginThrottle },
 } as const;
+
+/**
+ * Reads a URL from an env var and keeps only its origin
+ * (`http://localhost:3000/x/` becomes `http://localhost:3000`).
+ *
+ * @param name - The env var to read.
+ * @param fallback - The URL when the env var is unset or empty.
+ * @returns The origin.
+ * @throws If the env var is set but isn't a URL.
+ */
+function originFromEnv(name: string, fallback: string): string {
+  const raw = process.env[name]?.trim() || fallback;
+
+  if (!URL.canParse(raw))
+    throw new Error(`${name} must be a URL, got "${raw}"`);
+
+  return new URL(raw).origin;
+}

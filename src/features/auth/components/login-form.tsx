@@ -59,6 +59,9 @@ export function LoginForm({
                 name="email"
                 type="email"
                 autoComplete="email"
+                // React resets the form after the action; a reset restores
+                // defaultValue, so the email survives a failed sign-in.
+                defaultValue={state.email}
                 required
               />
             </Field>

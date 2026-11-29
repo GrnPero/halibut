@@ -21,15 +21,16 @@ export async function signIn(
   _previous: SignInState,
   form: FormData,
 ): Promise<SignInState> {
+  const email = form.get("email");
+
   const result = await new SignInService(
     auth.api.signInEmail,
     loginThrottle,
-  ).signIn(
-    { email: form.get("email"), password: form.get("password") },
-    await headers(),
-  );
+  ).signIn({ email, password: form.get("password") }, await headers());
 
-  if (result.error) return result;
+  // Refill the email after a failure (≈ Laravel's old('email')); never the password.
+  if (result.error)
+    return { ...result, email: typeof email === "string" ? email : "" };
 
   const next = form.get("next");
 

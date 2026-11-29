@@ -18,15 +18,15 @@ const HEADERS = new Headers({ "x-forwarded-for": `${CLIENT_IP}, 10.0.0.1` });
  * Builds the service around a fake `auth.api.signInEmail` and a fake throttle.
  *
  * @param signInEmail - What the fake does when called.
- * @param lockedOut - Whether the throttle reports a lockout.
+ * @param lockedOut - Whether the throttle refuses the attempt.
  * @returns The service and both fakes, to assert on.
  */
 function serviceWith(signInEmail: () => Promise<unknown>, lockedOut = false) {
   const fake = vi.fn(signInEmail);
 
   const throttle = {
-    isLockedOut: vi.fn(async () => lockedOut),
-    recordFailure: vi.fn(async () => {}),
+    tryAttempt: vi.fn(async () => !lockedOut),
+    refund: vi.fn(async () => {}),
     clear: vi.fn(async () => {}),
   };
 
@@ -61,36 +61,34 @@ describe("SignInService.signIn", () => {
     expect(throttle.clear).toHaveBeenCalledWith(CREDENTIALS.email, CLIENT_IP);
   });
 
-  test("reports invalid credentials for a 401, and records the failure", async () => {
+  test("reports invalid credentials for a 401, keeping the attempt counted", async () => {
     const { service, throttle } = serviceWith(reject("UNAUTHORIZED"));
 
     expect(await service.signIn(CREDENTIALS, HEADERS)).toEqual({
       error: "INVALID_CREDENTIALS",
     });
-    expect(throttle.recordFailure).toHaveBeenCalledWith(
-      CREDENTIALS.email,
-      CLIENT_IP,
-    );
+    expect(throttle.refund).not.toHaveBeenCalled();
   });
 
-  test("reports a failed sign-in for any other refusal, without counting it", async () => {
+  test("reports a failed sign-in for any other refusal, and refunds the attempt", async () => {
     // The password was never checked, so it isn't a guess.
     const { service, throttle } = serviceWith(reject("FORBIDDEN"));
 
     expect(await service.signIn(CREDENTIALS, HEADERS)).toEqual({
       error: "SIGN_IN_FAILED",
     });
-    expect(throttle.recordFailure).not.toHaveBeenCalled();
+    expect(throttle.refund).toHaveBeenCalledWith(CREDENTIALS.email, CLIENT_IP);
   });
 
-  test("reports a failed sign-in when Better Auth throws unexpectedly", async () => {
-    const { service } = serviceWith(async () => {
+  test("reports a failed sign-in when Better Auth throws unexpectedly, and refunds", async () => {
+    const { service, throttle } = serviceWith(async () => {
       throw new Error("database down");
     });
 
     expect(await service.signIn(CREDENTIALS, HEADERS)).toEqual({
       error: "SIGN_IN_FAILED",
     });
+    expect(throttle.refund).toHaveBeenCalled();
   });
 
   test("rejects a missing field without calling Better Auth", async () => {
@@ -111,12 +109,15 @@ describe("SignInService.signIn", () => {
     expect(fake).not.toHaveBeenCalled();
   });
 
-  test("checks the throttle by the first x-forwarded-for address", async () => {
-    const { service, throttle } = serviceWith(accept);
+  test("counts the attempt by the first x-forwarded-for address, before Better Auth", async () => {
+    const { service, throttle, fake } = serviceWith(accept);
 
     await service.signIn(CREDENTIALS, HEADERS);
 
-    expect(throttle.isLockedOut).toHaveBeenCalledWith(
+    expect(throttle.tryAttempt.mock.invocationCallOrder[0]).toBeLessThan(
+      fake.mock.invocationCallOrder[0],
+    );
+    expect(throttle.tryAttempt).toHaveBeenCalledWith(
       CREDENTIALS.email,
       CLIENT_IP,
     );

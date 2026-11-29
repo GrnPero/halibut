@@ -21,62 +21,82 @@ function makeThrottle() {
 }
 
 /**
- * Records the given number of failed attempts.
+ * Makes the given number of attempts one after another.
  *
- * @param throttle - The throttle to record on.
- * @param times - How many failures.
- * @param ip - The client IP for each failure.
+ * @param throttle - The throttle to attempt on.
+ * @param times - How many attempts.
+ * @param ip - The client IP for each attempt.
+ * @returns Each attempt's result, in order.
  */
-async function fail(throttle: LoginThrottle, times: number, ip = IP) {
-  for (let i = 0; i < times; i++) await throttle.recordFailure(EMAIL, ip);
+async function attempts(throttle: LoginThrottle, times: number, ip = IP) {
+  const results: boolean[] = [];
+
+  for (let i = 0; i < times; i++)
+    results.push(await throttle.tryAttempt(EMAIL, ip));
+
+  return results;
 }
 
 describe("LoginThrottle", () => {
-  test("allows attempts below the email+IP limit", async () => {
+  test("allows attempts up to the email+IP limit, then refuses", async () => {
     const throttle = makeThrottle();
 
-    await fail(throttle, PAIR_MAX - 1);
-
-    expect(await throttle.isLockedOut(EMAIL, IP)).toBe(false);
+    expect(await attempts(throttle, PAIR_MAX + 1)).toEqual([
+      ...Array<boolean>(PAIR_MAX).fill(true),
+      false,
+    ]);
   });
 
-  test("locks out the email+IP pair at its limit", async () => {
+  test("lets only the limit through when attempts arrive at once", async () => {
     const throttle = makeThrottle();
 
-    await fail(throttle, PAIR_MAX);
+    // Like a script firing guesses in parallel: none waits for another.
+    const results = await Promise.all(
+      Array.from({ length: 10 }, () => throttle.tryAttempt(EMAIL, IP)),
+    );
 
-    expect(await throttle.isLockedOut(EMAIL, IP)).toBe(true);
+    expect(results.filter(Boolean)).toHaveLength(PAIR_MAX);
   });
 
-  test("doesn't lock out the same email from another IP below the email limit", async () => {
+  test("doesn't spend the per-email budget on attempts the email+IP limit refused", async () => {
     const throttle = makeThrottle();
 
-    await fail(throttle, PAIR_MAX);
+    // Far past the pair limit from one IP.
+    await attempts(throttle, PAIR_MAX + 5);
 
-    expect(await throttle.isLockedOut(EMAIL, OTHER_IP)).toBe(false);
+    // Only PAIR_MAX points went to the email, so another IP still gets the rest.
+    expect(await attempts(throttle, EMAIL_MAX - PAIR_MAX, OTHER_IP)).toEqual(
+      Array<boolean>(EMAIL_MAX - PAIR_MAX).fill(true),
+    );
   });
 
-  test("locks out the email from every IP at the per-email limit", async () => {
+  test("refuses the email from every IP at the per-email limit", async () => {
     const throttle = makeThrottle();
 
     // Spread across IPs, as with a faked x-forwarded-for header.
     for (let i = 0; i < EMAIL_MAX; i++)
-      await fail(throttle, 1, `198.51.100.${i}`);
+      await throttle.tryAttempt(EMAIL, `198.51.100.${i}`);
 
-    expect(await throttle.isLockedOut(EMAIL, OTHER_IP)).toBe(true);
+    expect(await throttle.tryAttempt(EMAIL, OTHER_IP)).toBe(false);
+  });
+
+  test("refund gives the points back", async () => {
+    const throttle = makeThrottle();
+
+    await attempts(throttle, PAIR_MAX);
+    await throttle.refund(EMAIL, IP);
+
+    expect(await throttle.tryAttempt(EMAIL, IP)).toBe(true);
   });
 
   test("clear resets the email+IP count but keeps the per-email count", async () => {
     const throttle = makeThrottle();
 
-    await fail(throttle, PAIR_MAX);
+    await attempts(throttle, PAIR_MAX);
     await throttle.clear(EMAIL, IP);
 
-    expect(await throttle.isLockedOut(EMAIL, IP)).toBe(false);
-
-    // One more failure reaches the per-email limit (PAIR_MAX + 1 = EMAIL_MAX).
-    await fail(throttle, 1);
-
-    expect(await throttle.isLockedOut(EMAIL, IP)).toBe(true);
+    // PAIR_MAX + 1 = EMAIL_MAX: this one uses the last per-email point.
+    expect(await throttle.tryAttempt(EMAIL, IP)).toBe(true);
+    expect(await throttle.tryAttempt(EMAIL, IP)).toBe(false);
   });
 });

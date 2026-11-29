@@ -8,15 +8,19 @@ import {
 import { config } from "@/server/config";
 
 /**
- * Counts failed sign-ins, like Breeze's LoginRequest throttle, in two layers:
+ * Counts sign-in attempts, like Breeze's LoginRequest throttle, in two layers:
  * per email and IP, and per email from any IP. Better Auth's own rate limiter
  * only covers HTTP requests to /api/auth, not `auth.api` calls from Server
  * Actions, so sign-in needs its own.
+ *
+ * Each attempt is counted before the password is checked, in one step that
+ * also checks the limit, so attempts sent in parallel can't all get through.
+ * Attempts that never check a password are refunded.
  */
 export class LoginThrottle {
   /**
-   * @param byEmailAndIp - Counts failures per email and client IP.
-   * @param byEmail - Counts failures per email from any IP; a backstop, since
+   * @param byEmailAndIp - Counts attempts per email and client IP.
+   * @param byEmail - Counts attempts per email from any IP; a backstop, since
    *   the client can fake its IP header.
    */
   constructor(
@@ -25,32 +29,40 @@ export class LoginThrottle {
   ) {}
 
   /**
-   * Tells whether this email is locked out from this IP, by either layer.
+   * Counts an attempt in both layers if both have room.
    *
    * @param email - The normalized email being signed in.
    * @param ip - The client IP.
-   * @returns True while either count is at its limit.
+   * @returns True if the attempt may go ahead; false if either layer is at
+   *   its limit (and then nothing stays counted for it).
    */
-  async isLockedOut(email: string, ip: string): Promise<boolean> {
-    const limits = await Promise.all([
-      this.atLimit(this.byEmailAndIp, this.pairKey(email, ip)),
-      this.atLimit(this.byEmail, email),
-    ]);
+  async tryAttempt(email: string, ip: string): Promise<boolean> {
+    const pair = this.pairKey(email, ip);
 
-    return limits.includes(true);
+    // Email+IP first: an IP it refuses never spends the per-email budget,
+    // which would lock the real owner out sooner.
+    if (!(await this.consume(this.byEmailAndIp, pair))) return false;
+
+    if (!(await this.consume(this.byEmail, email))) {
+      await this.byEmailAndIp.reward(pair);
+
+      return false;
+    }
+
+    return true;
   }
 
   /**
-   * Counts one failed sign-in in both layers.
+   * Gives back an attempt that never checked a password (e.g. Better Auth was
+   * down), so it doesn't count as a guess.
    *
-   * @param email - The normalized email that failed.
+   * @param email - The normalized email of the attempt.
    * @param ip - The client IP.
    */
-  async recordFailure(email: string, ip: string): Promise<void> {
-    // penalty() counts without rejecting at the limit, unlike consume().
+  async refund(email: string, ip: string): Promise<void> {
     await Promise.all([
-      this.byEmailAndIp.penalty(this.pairKey(email, ip)),
-      this.byEmail.penalty(email),
+      this.byEmailAndIp.reward(this.pairKey(email, ip)),
+      this.byEmail.reward(email),
     ]);
   }
 
@@ -65,11 +77,18 @@ export class LoginThrottle {
     await this.byEmailAndIp.delete(this.pairKey(email, ip));
   }
 
-  private async atLimit(limiter: RateLimiterAbstract, key: string) {
-    // get() returns null once the key's window has expired.
-    const res = await limiter.get(key);
+  // consume() counts and checks in one step; it rejects past the limit.
+  private async consume(limiter: RateLimiterAbstract, key: string) {
+    try {
+      await limiter.consume(key);
 
-    return res !== null && res.consumedPoints >= limiter.points;
+      return true;
+    } catch (rejection) {
+      // A store failure is an Error; past the limit it's a RateLimiterRes.
+      if (rejection instanceof Error) throw rejection;
+
+      return false;
+    }
   }
 
   // Breeze's throttle key: email|ip.

@@ -1,3 +1,5 @@
+import { config } from "@/server/config";
+
 /** Where a signed-in user lands when no safe `next` path is given. */
 export const HOME_PATH = "/";
 
@@ -15,10 +17,14 @@ export function safeNextPath(next: string | null): string {
     return HOME_PATH;
   }
 
-  // "//host" and "/\host" are protocol-relative URLs: browsers leave the site.
-  if (next[1] === "/" || next[1] === "\\") {
+  // Where would the browser go if it followed `next` from our site? Parsing
+  // it as the browser does catches tricks a string check misses: tab/LF/CR are
+  // stripped and "\" reads as "/", so "/\t/evil.com" becomes "//evil.com".
+  const url = new URL(next, config.app.origin);
+
+  if (url.origin !== config.app.origin) {
     return HOME_PATH;
   }
 
-  return next;
+  return url.pathname + url.search + url.hash;
 }

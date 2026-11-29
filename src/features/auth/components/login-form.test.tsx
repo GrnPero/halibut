@@ -65,4 +65,15 @@ describe("LoginForm", () => {
       messages.login.errors[error],
     );
   });
+
+  test("keeps the email and clears the password after a failed sign-in", async () => {
+    // React resets the form after the action; the returned email survives it.
+    renderForm(async () => ({ error: "INVALID_CREDENTIALS", email: EMAIL }));
+
+    await submit();
+    await screen.findByRole("alert");
+
+    expect(screen.getByLabelText(messages.login.emailLabel)).toHaveValue(EMAIL);
+    expect(screen.getByLabelText(messages.login.passwordLabel)).toHaveValue("");
+  });
 });

@@ -189,26 +189,37 @@ however it is triggered.
     calls aren't rate-limited. So `SignInService` uses `LoginThrottle`
     (`src/features/auth/server/login-throttle.ts`), built on
     `rate-limiter-flexible`'s in-memory store (≈ Breeze's `LoginRequest`
-    throttle). Before calling Better Auth it checks two counts of failed
-    sign-ins (401s only):
+    throttle). It counts each attempt _before_ Better Auth checks the
+    password, with `consume()`, which counts and checks the limit in one step,
+    so guesses sent in parallel can't all slip past (a check-then-count order
+    let them). Attempts that never reach a password check (any failure but a 401) are refunded. Two counts:
     - per email and IP: 5 per 60 seconds (`LOGIN_MAX_ATTEMPTS`,
       `LOGIN_WINDOW_SECONDS`), cleared on success
     - per email from any IP: 20 per 900 seconds
       (`LOGIN_MAX_ATTEMPTS_PER_EMAIL`, `LOGIN_WINDOW_SECONDS_PER_EMAIL`).
       The IP comes from `x-forwarded-for`, which Next fills from the socket
       only when the client didn't send one, so it can be faked; this layer
-      catches that. Its cost: anyone who can reach the app can lock an email
-      out for up to 15 minutes.
+      catches that. The email+IP count is taken first, and an attempt it
+      refuses doesn't touch this one, so an IP that's already refused can't
+      burn the owner's budget. Its cost: anyone who can reach the app can
+      lock an email out for up to 15 minutes.
 
     Past either limit the form shows "Too many sign-in attempts. Try again
     later." It names no wait time, so an attacker doesn't learn when to
     resume. The counts live in memory, so they reset when the server
     restarts.
 
+  - After a failed sign-in the action returns the submitted email, and the
+    field uses it as `defaultValue`, so it survives React's form reset
+    (≈ Laravel's `old('email')`). The password is never sent back.
+
   - On success it redirects to `?next=` if `safeNextPath()`
-    (`src/features/auth/redirect.ts`) accepts it: a path starting with a
-    single `/`. Anything else, such as `//evil.com` or `https://…`, goes to
-    `/`.
+    (`src/features/auth/redirect.ts`) accepts it. It resolves `next` against
+    the app's own origin (`config.app.origin`, from `BETTER_AUTH_URL`) with
+    `new URL()`, the parser browsers use, and keeps it only if it stays on
+    that origin. The parser catches what a string check misses: it strips
+    tab/LF/CR and reads `\` as `/`, so `/%09/evil.com` becomes `//evil.com`.
+    Anything off-site goes to `/`.
 - **Sign out.** The nav's button is a one-button form posting to the
   `signOut` Server Action, next to `signIn`. It calls `auth.api.signOut`, then
   redirects to `/login`. Better Auth always clears the session cookie there;
@@ -798,6 +809,8 @@ lists them and the API keys.
 | `/login` submitted without JavaScript (from `127.0.0.1`, where the dev server blocks the scripts), fake credentials                                                                                       | A POST, nothing in the URL; the page comes back with "Email or password is incorrect."                                                                                                                                                                                                                                 |
 | Signing in and out at `localhost:3000` with an account from `npm run user:create`, by hand                                                                                                                | Signing in lands on Jobs; Sign out lands on `/login`                                                                                                                                                                                                                                                                   |
 | Sign-in throttle, by replaying the no-JavaScript form submit against `npm run dev` with a made-up email                                                                                                   | Attempts 1–5: "Email or password is incorrect."; the 6th: "Too many sign-in attempts. Try again later." With a different fake `x-forwarded-for` on each request, the email+IP limit is bypassed, and the per-email limit blocks the 20th failure for about 15 minutes                                                  |
+| 20 wrong sign-ins sent at once (no-JavaScript submit, one fake IP, a made-up email)                                                                                                                       | Exactly 5 got "Email or password is incorrect."; the other 15 got "Too many sign-in attempts. Try again later."                                                                                                                                                                                                        |
+| A wrong password submitted without JavaScript                                                                                                                                                             | The page comes back with the email filled in and the password empty                                                                                                                                                                                                                                                    |
 
 **Not checked:**
 
