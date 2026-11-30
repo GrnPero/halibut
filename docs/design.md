@@ -137,8 +137,8 @@ however it is triggered.
   plain client stays inside `src/server/db/`. The adapter has
   `transaction: true`; without it, Better Auth's `runWithTransaction` runs each
   step on its own and a failed step leaves the earlier ones behind. `src/app/api/auth/[...all]/route.ts`
-  serves `/api/auth/*`, and `src/lib/auth-client.ts` is the browser client for
-  the login form.
+  serves `/api/auth/*`. There is no browser auth client: sign-in and sign-out
+  are Server Actions that call `auth.api` on the server.
 
 - **No sign-up page.** `emailAndPassword.disableSignUp` is on. Tested: with it
   on, Better Auth's own sign-up call is refused even from server code. Accounts
@@ -166,6 +166,65 @@ however it is triggered.
   wrong password is rejected, and a failed credential insert rolls the user
   back.
 
+- **Login.** `/login` (`src/app/(auth)/login/page.tsx`) is shadcn/ui's `login-01`
+  block without sign-up, forgot password or social login. Better Auth has no
+  official UI; the third-party Better Auth UI was turned down because it's
+  built on Radix (this project uses base-ui) and pulls in TanStack Query,
+  react-hook-form and more.
+  - The form posts to the `signIn` Server Action
+    (`src/app/(auth)/actions.ts`), so it works before
+    JavaScript loads and the password never ends up in the URL. A form that
+    signs in from an `onSubmit` handler falls back to a GET submit when
+    JavaScript doesn't load, which puts the password in the URL.
+  - The action calls `SignInService.signIn()`
+    (`src/features/auth/server/sign-in.service.ts`). It checks the input's
+    shape and calls `auth.api.signInEmail`, which checks the password; with
+    `nextCookies()` it also sets the session cookie. A 401 becomes
+    `INVALID_CREDENTIALS` ("Email or password is incorrect.", the same for an
+    unknown email and a wrong password). Anything else becomes
+    `SIGN_IN_FAILED` ("Couldn't sign in. Try again."), because the password
+    was never checked.
+  - **Throttling.** Better Auth's rate limiter only covers HTTP requests to
+    `/api/auth/*` (and is off outside production); its docs say `auth.api`
+    calls aren't rate-limited. So `SignInService` uses `LoginThrottle`
+    (`src/features/auth/server/login-throttle.ts`), built on
+    `rate-limiter-flexible`'s in-memory store (≈ Breeze's `LoginRequest`
+    throttle). It counts each attempt _before_ Better Auth checks the
+    password, with `consume()`, which counts and checks the limit in one step,
+    so guesses sent in parallel can't all slip past (a check-then-count order
+    let them). Attempts that never reach a password check (any failure but a 401) are refunded. Two counts:
+    - per email and IP: 5 per 60 seconds (`LOGIN_MAX_ATTEMPTS`,
+      `LOGIN_WINDOW_SECONDS`), cleared on success
+    - per email from any IP: 20 per 900 seconds
+      (`LOGIN_MAX_ATTEMPTS_PER_EMAIL`, `LOGIN_WINDOW_SECONDS_PER_EMAIL`).
+      The IP comes from `x-forwarded-for`, which Next fills from the socket
+      only when the client didn't send one, so it can be faked; this layer
+      catches that. The email+IP count is taken first, and an attempt it
+      refuses doesn't touch this one, so an IP that's already refused can't
+      burn the owner's budget. Its cost: anyone who can reach the app can
+      lock an email out for up to 15 minutes.
+
+    Past either limit the form shows "Too many sign-in attempts. Try again
+    later." It names no wait time, so an attacker doesn't learn when to
+    resume. The counts live in memory, so they reset when the server
+    restarts.
+
+  - After a failed sign-in the action returns the submitted email, and the
+    field uses it as `defaultValue`, so it survives React's form reset
+    (≈ Laravel's `old('email')`). The password is never sent back.
+
+  - On success it redirects to `?next=` if `safeNextPath()`
+    (`src/features/auth/redirect.ts`) accepts it. It resolves `next` against
+    the app's own origin (`config.app.origin`, from `BETTER_AUTH_URL`) with
+    `new URL()`, the parser browsers use, and keeps it only if it stays on
+    that origin. The parser catches what a string check misses: it strips
+    tab/LF/CR and reads `\` as `/`, so `/%09/evil.com` becomes `//evil.com`.
+    Anything off-site goes to `/`.
+- **Sign out.** The nav's button is a one-button form posting to the
+  `signOut` Server Action, next to `signIn`. It calls `auth.api.signOut`, then
+  redirects to `/login`. Better Auth always clears the session cookie there;
+  a failed database delete is logged, not thrown. The main layout passes the
+  action down to the nav, so components never import from `src/app/`.
 - **Route protection.** `proxy.ts` (Next.js 16's name for middleware) sends
   anyone without a session cookie to `/login`. Following the Next.js docs, it is
   not the only check: every Server Action and Route Handler calls a
@@ -553,15 +612,15 @@ each build step reaches them; none of them change the schema.
 Tracked as open questions 5 to 10 in [`screen-spec.md`](./screen-spec.md), to become
 backlog tickets. Login is covered.
 
-| Feature                    | In the schema as                                                | What the screens lack                                                                                                    |
-| -------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Radius filter              | `SearchArea`                                                    | A way to pick a home base on the Jobs page, and somewhere to add or edit areas                                           |
-| Hidden jobs                | `Job.passedHardFilters`, `Job.filterReasons`, `Job.dismissedAt` | A "show hidden" toggle (the only way to undo a Not interested), and the reason shown on the job                          |
-| Fetch status               | `IngestRun`                                                     | A "last fetched" line or per-source status near Search more                                                              |
-| Jobs without a description | `Job.description` is null                                       | A way to paste the description into the Job Detail modal                                                                 |
-| Unread state               | `Job.viewedAt`                                                  | Styling only: unopened jobs shown bold                                                                                   |
-| Login                      | `User`, `Session`, `Account`                                    | Covered: the screen spec now has a `/login` page (a ready-made shadcn/ui or Better Auth UI form) and Sign out in the nav |
-| Search terms               | `Resume.searchTerms`                                            | The Upload Resume modal has no field for them                                                                            |
+| Feature                    | In the schema as                                                | What the screens lack                                                                                  |
+| -------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Radius filter              | `SearchArea`                                                    | A way to pick a home base on the Jobs page, and somewhere to add or edit areas                         |
+| Hidden jobs                | `Job.passedHardFilters`, `Job.filterReasons`, `Job.dismissedAt` | A "show hidden" toggle (the only way to undo a Not interested), and the reason shown on the job        |
+| Fetch status               | `IngestRun`                                                     | A "last fetched" line or per-source status near Search more                                            |
+| Jobs without a description | `Job.description` is null                                       | A way to paste the description into the Job Detail modal                                               |
+| Unread state               | `Job.viewedAt`                                                  | Styling only: unopened jobs shown bold                                                                 |
+| Login                      | `User`, `Session`, `Account`                                    | Covered: the screen spec now has a `/login` page (shadcn/ui's `login-01` form) and Sign out in the nav |
+| Search terms               | `Resume.searchTerms`                                            | The Upload Resume modal has no field for them                                                          |
 
 Suggested way to cover most of these: a filter bar under the resume tabs on the
 Jobs page (home base, remote only, show hidden) with a "last fetched" line
@@ -660,9 +719,9 @@ Describes the repo after the pull request that adds this document (branch
 | Prisma client             | `src/server/db/prisma.ts` creates one client with the `PrismaPg` adapter and reuses it across hot reloads. It imports `server-only`, so client code can't import it. This is the client every server file should import                                                                                                                                                                                                                                                                                                                               |
 | Prisma config             | `prisma.config.ts` reads `DATABASE_URL`, sets the migrations folder, and runs `prisma/seed.ts` with `tsx` for `prisma db seed`                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Schema                    | `prisma/schema.prisma` has the ten Halibut models and Better Auth's four. The client is generated to `generated/prisma` at the repo root, which is ignored by git, and imported as `@generated/prisma/client`                                                                                                                                                                                                                                                                                                                                         |
-| Auth                      | `better-auth` 1.7.25 (pinned exactly, with `@better-auth/core`), configured in `src/server/auth.ts` (section 4) and served at `/api/auth/*`. Accounts come from `npm run user:create` (`scripts/user-create.ts` → `AccountService`)                                                                                                                                                                                                                                                                                                                   |
+| Auth                      | `better-auth` 1.7.25 (pinned exactly, with `@better-auth/core`), configured in `src/server/auth.ts` (section 4) and served at `/api/auth/*`. Accounts come from `npm run user:create` (`scripts/user-create.ts` → `AccountService`). Failed sign-ins are throttled with `rate-limiter-flexible` 11.4.1 (pinned exactly; in-memory store)                                                                                                                                                                                                              |
 | Validation and evaluation | `src/lib/enums.ts` and `src/features/evaluation/schemas.ts`, using `zod`                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Config                    | `src/server/config.ts` holds tunable values read from env vars with defaults; so far the password length limits                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Config                    | `src/server/config.ts` holds tunable values read from env vars with defaults; so far the password length limits and the sign-in throttle limits                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Seed                      | `prisma/seed.ts` reads `.env` and calls `runSeed()` in `prisma/seeder.ts`: three search areas and the first framework version, for the account in `SEED_USER_EMAIL`                                                                                                                                                                                                                                                                                                                                                                                   |
 | Integration tests         | `npm run test:integration` runs `tests/integration/*.integration.test.ts` with `vitest.integration.config.mts` against `halibut_test` (`DATABASE_URL_TEST`). The global setup refuses any database not named `*_test` and runs `prisma migrate deploy`; `truncateAll()` empties the tables before each test. CI runs them in an `integration` job with a pgvector service                                                                                                                                                                             |
 | Framework                 | `prompts/job-evaluation-framework.example.md` is committed. Your own `prompts/job-evaluation-framework.md` is ignored by git                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -747,13 +806,16 @@ lists them and the API keys.
 | `docker-compose.yml` started (`npm run db:up`)                                                                                                                                                            | Healthy; pgvector 0.8.7                                                                                                                                                                                                                                                                                                |
 | The init migration, through `npm run db:reset` on an empty database                                                                                                                                       | Applies with no errors. uuid IDs, `vector(1536)` on `Job.embedding` and `Resume.embedding`, the per-user unique indexes, and `ON DELETE CASCADE` on every `userId`. Deleting a user with a company, job, framework, evaluation and application removes all of them. `prisma migrate diff --exit-code` reports no drift |
 | `npm run user:create` on `halibut_test`, password piped on stdin                                                                                                                                          | A valid password creates the user and a `credential` account, and `npm run db:seed` then seeds it. A taken email (any case), a short, weak or breached password, a bad email and missing flags each print their error and exit 1. With Postgres stopped it prints the database error and the `npm run db:up` hint      |
+| `/login` submitted without JavaScript (from `127.0.0.1`, where the dev server blocks the scripts), fake credentials                                                                                       | A POST, nothing in the URL; the page comes back with "Email or password is incorrect."                                                                                                                                                                                                                                 |
+| Signing in and out at `localhost:3000` with an account from `npm run user:create`, by hand                                                                                                                | Signing in lands on Jobs; Sign out lands on `/login`                                                                                                                                                                                                                                                                   |
+| Sign-in throttle, by replaying the no-JavaScript form submit against `npm run dev` with a made-up email                                                                                                   | Attempts 1–5: "Email or password is incorrect."; the 6th: "Too many sign-in attempts. Try again later." With a different fake `x-forwarded-for` on each request, the email+IP limit is bypassed, and the per-email limit blocks the 20th failure for about 15 minutes                                                  |
+| 20 wrong sign-ins sent at once (no-JavaScript submit, one fake IP, a made-up email)                                                                                                                       | Exactly 5 got "Email or password is incorrect."; the other 15 got "Too many sign-in attempts. Try again later."                                                                                                                                                                                                        |
+| A wrong password submitted without JavaScript                                                                                                                                                             | The page comes back with the email filled in and the password empty                                                                                                                                                                                                                                                    |
 
 **Not checked:**
 
 - **Every outside service:** JSearch, Gmail, Claude and the embeddings
   provider. No ingestion or evaluation code exists yet.
-- **Signing in through the app.** Accounts can be created with
-  `npm run user:create`, but there is no login page yet (sc-176).
 
 ## 15. Risks and known limits
 

@@ -18,6 +18,24 @@ export const messages = {
   pages: {
     jobs: { title: "Jobs" },
     applications: { title: "Applications" },
+    login: { title: "Sign in" },
+  },
+  login: {
+    heading: "Sign in to Halibut",
+    description: "Enter your email and password.",
+    emailLabel: "Email",
+    passwordLabel: "Password",
+    submit: "Sign in",
+    submitting: "Signing in…",
+    errors: {
+      // Same text for an unknown email and a wrong password, so it never
+      // reveals which emails have accounts.
+      INVALID_CREDENTIALS: "Email or password is incorrect.",
+      // No wait time: an exact countdown tells an attacker when to resume.
+      TOO_MANY_ATTEMPTS: "Too many sign-in attempts. Try again later.",
+      // The password was never checked (refused origin, server down).
+      SIGN_IN_FAILED: "Couldn't sign in. Try again.",
+    },
   },
   // npm run user:create. Too short, too long, invalid email and email taken
   // reuse Better Auth's own texts (BASE_ERROR_CODES).

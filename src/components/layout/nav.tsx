@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { NavLinks } from "@/components/layout/nav-links";
+import { SignOutButton } from "@/components/layout/sign-out-button";
 import { Button } from "@/components/ui/button";
 import { messages } from "@/lib/messages";
 
@@ -15,9 +16,10 @@ const LOGO_SIZE = 32;
 /**
  * The global nav, identical on every page: logo, page links, account buttons.
  *
+ * @param props.signOutAction - The sign-out Server Action, passed down from the layout.
  * @returns The top navigation bar.
  */
-export function Nav() {
+export function Nav({ signOutAction }: { signOutAction: () => Promise<void> }) {
   return (
     <nav className="border-b">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-6 px-6">
@@ -38,15 +40,13 @@ export function Nav() {
 
         <NavLinks />
 
-        {/* Inert until their stories wire them up. */}
         <div className="ml-auto flex items-center gap-2">
+          {/* Inert until sc-190 wires up the upload modal. */}
           <Button type="button" variant="outline">
             <Upload data-icon="inline-start" />
             {messages.nav.uploadResume}
           </Button>
-          <Button type="button" variant="ghost">
-            {messages.nav.signOut}
-          </Button>
+          <SignOutButton action={signOutAction} />
         </div>
       </div>
     </nav>

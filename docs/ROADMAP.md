@@ -1,6 +1,6 @@
 # Halibut roadmap
 
-As of 2026-11-23. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same phase list. This file is the summary and the planned order.
+As of 2026-11-28. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same phase list. This file is the summary and the planned order.
 
 ## Phases
 
@@ -33,7 +33,7 @@ Before any feature work.
 
 - [x] sc-174: Better Auth config (PR #12)
 - [x] sc-175: `user:create` command (PR #13)
-- [ ] sc-176: login page + Sign out, after sc-175
+- [x] sc-176: login page + Sign out (PR #14)
 - [ ] sc-177: `proxy.ts`, `verifySession()`, user-scoped Prisma client (global scope), after sc-176
 
 ### 4. Ingestion core + Larajobs

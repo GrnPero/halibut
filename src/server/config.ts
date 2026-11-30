@@ -34,7 +34,42 @@ if (passwordMinLength > passwordMaxLength)
     `PASSWORD_MIN_LENGTH (${passwordMinLength}) must not exceed PASSWORD_MAX_LENGTH (${passwordMaxLength})`,
   );
 
+// Failed sign-ins (≈ Breeze's LoginRequest throttle). Per email and IP:
+// Breeze's 5 tries a minute. Per email across every IP, since the client can
+// fake its IP header: a looser backstop.
+const loginThrottle = {
+  maxAttemptsPerEmailAndIp: positiveIntFromEnv("LOGIN_MAX_ATTEMPTS", 5),
+  windowSecondsPerEmailAndIp: positiveIntFromEnv("LOGIN_WINDOW_SECONDS", 60),
+  maxAttemptsPerEmail: positiveIntFromEnv("LOGIN_MAX_ATTEMPTS_PER_EMAIL", 20),
+  windowSecondsPerEmail: positiveIntFromEnv(
+    "LOGIN_WINDOW_SECONDS_PER_EMAIL",
+    900,
+  ),
+};
+
+// The address the app is served at. Better Auth reads the same variable.
+const appOrigin = originFromEnv("BETTER_AUTH_URL", "http://localhost:3000");
+
 /** Every tunable value in the app, grouped by area. */
 export const config = {
-  auth: { passwordMinLength, passwordMaxLength },
+  app: { origin: appOrigin },
+  auth: { passwordMinLength, passwordMaxLength, loginThrottle },
 } as const;
+
+/**
+ * Reads a URL from an env var and keeps only its origin
+ * (`http://localhost:3000/x/` becomes `http://localhost:3000`).
+ *
+ * @param name - The env var to read.
+ * @param fallback - The URL when the env var is unset or empty.
+ * @returns The origin.
+ * @throws If the env var is set but isn't a URL.
+ */
+function originFromEnv(name: string, fallback: string): string {
+  const raw = process.env[name]?.trim() || fallback;
+
+  if (!URL.canParse(raw))
+    throw new Error(`${name} must be a URL, got "${raw}"`);
+
+  return new URL(raw).origin;
+}
