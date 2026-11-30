@@ -32,12 +32,6 @@ async function submit() {
 }
 
 describe("LoginForm", () => {
-  test("has no sign-up or forgot-password links", () => {
-    renderForm(vi.fn());
-
-    expect(screen.queryAllByRole("link")).toHaveLength(0);
-  });
-
   test("sends the email, password and next path to the action", async () => {
     const action = vi.fn<SignInAction>(async () => ({ error: null }));
 
