@@ -11,9 +11,35 @@ const SINGLE_LINE_DECLARATIONS = [
   "singleline-var",
 ];
 
+// The plain Prisma client skips the user scope, so only infrastructure and
+// CLI entry points may import it.
+const PLAIN_PRISMA_MESSAGE =
+  "The plain client skips the user scope. Use getDb() from @/server/db/session-db, or take a ScopedDb in the constructor.";
+
+const PLAIN_PRISMA_ALLOWED = [
+  "src/server/db/**",
+  "src/server/auth.ts",
+  "prisma/seed.ts",
+  "scripts/**",
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    ignores: PLAIN_PRISMA_ALLOWED,
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          // Matches the @/ alias and relative paths alike.
+          patterns: [
+            { group: ["**/server/db/prisma"], message: PLAIN_PRISMA_MESSAGE },
+          ],
+        },
+      ],
+    },
+  },
   // Blank lines between steps so a human can scan the code. Prettier keeps
   // blank lines but never adds them; `npx eslint --fix` does.
   {
