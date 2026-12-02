@@ -225,11 +225,17 @@ however it is triggered.
   redirects to `/login`. Better Auth always clears the session cookie there;
   a failed database delete is logged, not thrown. The main layout passes the
   action down to the nav, so components never import from `src/app/`.
-- **Route protection.** `proxy.ts` (Next.js 16's name for middleware) sends
-  anyone without a session cookie to `/login`. Following the Next.js docs, it is
-  not the only check: every Server Action and Route Handler calls a
-  `verifySession()` helper that returns the signed-in user's ID, and every
-  query uses it.
+- **Route protection.** `src/proxy.ts` (Next.js 16's name for middleware)
+  sends anyone without a session cookie to `/login?next=<path>` (plain
+  `/login` for `/`). It skips `/login`, `/api/auth/*`, Next's assets and files
+  with an extension. It only checks that the cookie exists. Following the
+  Next.js docs, it is not the only check: every page, Server Action and Route
+  Handler calls `verifySession()` (`src/server/session.ts`), which looks the
+  session up through Better Auth, redirects to `/login` without one, and
+  returns `{ userId }`. It's wrapped in React `cache()`, so one request makes
+  one lookup. Pages that load data get it through `getDb()`; pages that don't
+  render `<RequireSession />`. Layouts don't check, because they don't
+  re-render on navigation. `signIn` and `signOut` are the public exceptions.
 - **Nothing is shared between users.** Each user has their own jobs, companies,
   resumes, framework, search areas, applications and fetch history. Two users
   matching the same posting each get their own copy. That duplicates a little
@@ -503,9 +509,17 @@ IDs. Two users can hold the same values without colliding.
 **Rules the application enforces, because the database does not**
 
 - **Filter every query by `userId`.** The database cannot stop a query that
-  forgets the filter from returning another user's rows. Every data access goes
-  through helpers that take the user ID from `verifySession()`, rather than
-  calling Prisma directly from pages.
+  forgets the filter from returning another user's rows, so the ORM adds it
+  (≈ a Laravel global scope on every model). `getDb()`
+  (`src/server/db/session-db.ts`) takes the user from `verifySession()` and
+  returns a Prisma client extended in `src/server/db/scope/`. On every Halibut
+  model it merges `userId` into each `where`, stamps it on each create, and
+  throws `ScopeViolationError` on another user's ID or an operation it doesn't
+  cover. Its `ScopedDb` type drops `userId` from create and update data. Raw
+  SQL, nested writes and related rows loaded with `include` aren't covered;
+  raw SQL lives in `vectors.ts` with an explicit `userId`. A lint rule keeps the
+  plain client inside `src/server/db/`, `auth.ts`, the seed and `scripts/`.
+  Integration tests check it with two users.
 
 - **One default resume and one default search area per user.** Nothing in the
   database stops two rows from having `isDefault` set. Setting a new default
@@ -734,7 +748,6 @@ Describes the repo after the pull request that adds this document (branch
 
 | Item                                                                                                    | Needed for                                 |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| An account-creation command, a login page, `src/proxy.ts` and `verifySession()`                         | Users and login (section 4)                |
 | The Vercel AI SDK (`ai`), its Anthropic provider, and `@ai-sdk/openai` for embeddings                   | The evaluation, email parsing and matching |
 | `concurrently` and a scheduler library                                                                  | Running the worker next to the app         |
 | A Gmail API client, an RSS parser, and PDF and DOCX text extraction                                     | Gmail alerts, Larajobs, resume uploads     |
@@ -828,7 +841,7 @@ lists them and the API keys.
 | Similarity is not suitability                         | A poor job can rank high                                                              | The framework evaluation is the judge                                                                                                                                               |
 | Gmail access                                          | Read-only permission covers the whole mailbox                                         | Read only the alert label, in code                                                                                                                                                  |
 | Google's seven-day token limit                        | In Testing status, Gmail stops working a week after each user connects                | A "Reconnect Gmail" prompt; or publish the Google project, after checking what verification it needs                                                                                |
-| A query without a `userId` filter                     | One user sees another's data                                                          | All data access goes through helpers that take the user from `verifySession()`; test with two users                                                                                 |
+| A query without a `userId` filter                     | One user sees another's data                                                          | `getDb()`'s scoped client adds `userId` to every query; a lint rule bans the plain client; two-user integration tests                                                               |
 | Better Auth's internal adapter                        | The account-creation command uses an internal API that can change between versions    | Re-test account creation after upgrading Better Auth                                                                                                                                |
 | LLM cost                                              | One Opus call per job evaluated                                                       | Save every evaluation; evaluate on open, not in bulk                                                                                                                                |
 | Prisma 7 and vectors                                  | Embedding reads and writes are raw SQL                                                | Keep them in one small module                                                                                                                                                       |

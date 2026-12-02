@@ -1,6 +1,32 @@
 import { describe, expect, test } from "vitest";
 
-import { HOME_PATH, safeNextPath } from "@/features/auth/redirect";
+import {
+  HOME_PATH,
+  LOGIN_PATH,
+  loginPath,
+  NEXT_PARAM,
+  safeNextPath,
+} from "@/features/auth/redirect";
+
+describe("loginPath", () => {
+  test("carries the page to return to in ?next=", () => {
+    const url = new URL(loginPath("/jobs/123?tab=notes"), "http://x.test");
+
+    expect(url.pathname).toBe(LOGIN_PATH);
+    expect(url.searchParams.get(NEXT_PARAM)).toBe("/jobs/123?tab=notes");
+  });
+
+  test("leaves ?next= off for the home path, where sign-in goes anyway", () => {
+    expect(loginPath(HOME_PATH)).toBe(LOGIN_PATH);
+  });
+
+  test("round-trips through safeNextPath", () => {
+    const next = "/applications?status=open";
+    const url = new URL(loginPath(next), "http://x.test");
+
+    expect(safeNextPath(url.searchParams.get(NEXT_PARAM))).toBe(next);
+  });
+});
 
 describe("safeNextPath", () => {
   test.each(["/", "/applications", "/jobs/123?tab=notes#top"])(
