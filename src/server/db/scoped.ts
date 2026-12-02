@@ -4,22 +4,26 @@ import { Prisma, type PrismaClient } from "@generated/prisma/client";
 
 import { prisma } from "./prisma";
 
-/** Better Auth's tables: looked up before anyone signs in, so never scoped. */
-const AUTH_MODELS = ["User", "Session", "Account", "Verification"] as const;
-
-type AuthModelName = (typeof AUTH_MODELS)[number];
+/** Better Auth's tables. Keep in step with `AUTH_MODELS`. */
+type AuthModelName = "User" | "Session" | "Account" | "Verification";
 
 /** A Halibut model, which has a `userId` column. */
 type ScopedModelName = Exclude<Prisma.ModelName, AuthModelName>;
+
+/** Better Auth's tables: looked up before anyone signs in, so never scoped. */
+const AUTH_MODELS: ReadonlySet<string> = new Set([
+  "User",
+  "Session",
+  "Account",
+  "Verification",
+] satisfies AuthModelName[]);
 
 /**
  * Every Halibut model. Derived from the schema, so a new model is scoped
  * unless it's added to `AUTH_MODELS`.
  */
 export const SCOPED_MODELS: ReadonlySet<string> = new Set(
-  Object.values(Prisma.ModelName).filter(
-    (model) => !(AUTH_MODELS as readonly string[]).includes(model),
-  ),
+  Object.values(Prisma.ModelName).filter((model) => !AUTH_MODELS.has(model)),
 );
 
 /** Operations whose `where` gets the user's ID merged in. */
