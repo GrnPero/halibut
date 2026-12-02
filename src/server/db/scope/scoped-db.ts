@@ -5,7 +5,7 @@ import type { Prisma, PrismaClient } from "@generated/prisma/client";
 import type { OWNER_FIELD, OWNER_RELATION, ScopedModelName } from "./models";
 
 // What TypeScript accepts on a scoped client. Runtime scoping is in
-// scope-args.ts; these types only stop feature code from writing `userId`.
+// apply-scope.ts; these types only stop feature code from writing `userId`.
 
 /** A model's client property name, like `searchArea`. */
 type ModelKey<M extends Prisma.ModelName> = Uncapitalize<M>;

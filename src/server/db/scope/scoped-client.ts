@@ -4,7 +4,7 @@ import type { PrismaClient } from "@generated/prisma/client";
 
 import { prisma } from "../prisma";
 import { SCOPED_MODELS } from "./models";
-import { type Fields, scopeArgs } from "./scope-args";
+import { applyScope, type Fields } from "./apply-scope";
 import type { ScopedDb } from "./scoped-db";
 
 /**
@@ -32,7 +32,7 @@ export function scopeToUser(client: PrismaClient, userId: string): ScopedDb {
         $allOperations({ model, operation, args, query }) {
           if (!SCOPED_MODELS.has(model)) return query(args);
 
-          return query(scopeArgs(model, operation, args as Fields, userId));
+          return query(applyScope(model, operation, args as Fields, userId));
         },
       },
     },

@@ -37,7 +37,8 @@ const UPSERT = "upsert";
 export type Fields = Record<string, unknown>;
 
 /**
- * Adds the user's ID to a Halibut model query's arguments.
+ * Adds the user's ID to a Halibut model query's arguments (≈ Laravel's
+ * `Scope::apply()` plus a `creating` hook).
  *
  * @param model - The model the query runs on.
  * @param operation - The Prisma operation, like `findMany`.
@@ -47,7 +48,7 @@ export type Fields = Record<string, unknown>;
  * @throws ScopeViolationError if the query names another user or the
  *   operation isn't covered.
  */
-export function scopeArgs(
+export function applyScope(
   model: string,
   operation: string,
   args: Fields | undefined,
