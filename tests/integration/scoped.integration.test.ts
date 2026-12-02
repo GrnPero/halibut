@@ -5,7 +5,8 @@
 import type { SearchArea, User } from "@generated/prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { ScopeViolationError, scopeToUser } from "@/server/db/scoped";
+import { ScopeViolationError } from "@/server/db/scope/scope-violation-error";
+import { scopeToUser } from "@/server/db/scope/scoped-client";
 import { createTestUser, testPrisma } from "@tests/helpers/db";
 
 // Made-up coordinates.
