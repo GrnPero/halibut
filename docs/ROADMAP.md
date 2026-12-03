@@ -38,7 +38,7 @@ Before any feature work.
 
 ### 4. Ingestion core + Larajobs
 
-- [ ] sc-178: normalizers + fingerprint (either order with sc-179, sc-180)
+- [x] sc-178: normalizers + fingerprint (either order with sc-179, sc-180) (PR #16)
 - [ ] sc-179: salary parser
 - [ ] sc-180: role-category rules
 - [ ] sc-181: IngestionService, after sc-178, sc-179 and sc-180
