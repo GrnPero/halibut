@@ -307,9 +307,12 @@ Each fetch does this for each source:
    suffixes like "Inc" to get `Company.normalizedName`, then find or create the
    company.
 5. **Deduplicate.** Build `Job.fingerprint`, a SHA-256 hash of the normalized
-   company, normalized title and city. If a job with that fingerprint exists,
-   attach a new `JobSighting` to it and update `Job.lastFoundAt`. Otherwise
-   create the job.
+   company, normalized title (abbreviations like "Sr." spelled out) and the
+   city taken from the location (empty for remote or unknown locations). The
+   normalizers are pure functions in
+   `src/features/ingestion/server/normalize.ts`. If a job with that
+   fingerprint exists, attach a new `JobSighting` to it and update
+   `Job.lastFoundAt`. Otherwise create the job.
 6. **Classify once.** For a new job, set `Job.roleCategory` from title rules,
    falling back to Haiku for ambiguous titles. It is never reclassified.
 7. **Locate.** If the source gave no coordinates, look up the job's city with
@@ -829,7 +832,7 @@ lists them and the API keys.
 **Not checked:**
 
 - **Every outside service:** JSearch, Gmail, Claude and the embeddings
-  provider. No ingestion or evaluation code exists yet.
+  provider. No code calls them yet.
 
 ## 15. Risks and known limits
 
