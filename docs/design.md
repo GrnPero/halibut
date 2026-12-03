@@ -519,7 +519,8 @@ IDs. Two users can hold the same values without colliding.
   SQL, nested writes and related rows loaded with `include` aren't covered;
   raw SQL lives in `vectors.ts` with an explicit `userId`. A lint rule keeps the
   plain client inside `src/server/db/`, `auth.ts`, the seed and `scripts/`.
-  Integration tests check it with two users.
+  Better Auth's four tables aren't on the scoped client: queries to them
+  throw; use `auth.api`. Integration tests check it with two users.
 
 - **One default resume and one default search area per user.** Nothing in the
   database stops two rows from having `isDefault` set. Setting a new default

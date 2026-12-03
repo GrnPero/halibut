@@ -8,7 +8,10 @@ export type AuthModelName = "User" | "Session" | "Account" | "Verification";
 /** A Halibut model, which has a `userId` column. */
 export type ScopedModelName = Exclude<Prisma.ModelName, AuthModelName>;
 
-/** Better Auth's tables: looked up before anyone signs in, so never scoped. */
+/**
+ * Better Auth's tables: looked up before anyone signs in, so never reachable
+ * through the scoped client.
+ */
 const AUTH_MODELS: ReadonlySet<string> = new Set([
   "User",
   "Session",

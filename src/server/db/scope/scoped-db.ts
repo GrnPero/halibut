@@ -62,11 +62,9 @@ type ScopedDelegate<M extends ScopedModelName> = Omit<
   ): Prisma.PrismaPromise<Prisma.Result<Delegate<M>, A, "upsert">>;
 };
 
-/** Every model's client, with the Halibut ones scoped. */
+/** The Halibut models' clients, scoped. Better Auth's tables go through `auth.api`. */
 type ScopedModels = {
-  [M in Prisma.ModelName as ModelKey<M>]: M extends ScopedModelName
-    ? ScopedDelegate<M>
-    : Delegate<M>;
+  [M in ScopedModelName as ModelKey<M>]: ScopedDelegate<M>;
 };
 
 /** Options for an interactive transaction. */

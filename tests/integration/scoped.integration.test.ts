@@ -207,8 +207,11 @@ describe("upsert", () => {
 });
 
 describe("Better Auth models", () => {
-  it("are not filtered", async () => {
-    expect(await scopedToA().user.count()).toBe(2);
+  it("are refused", async () => {
+    await expect(
+      // @ts-expect-error ScopedDb has no Better Auth tables
+      scopedToA().user.count(),
+    ).rejects.toThrow(ScopeViolationError);
   });
 });
 
