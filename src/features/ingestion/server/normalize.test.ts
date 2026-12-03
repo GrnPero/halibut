@@ -97,6 +97,37 @@ describe("normalizeTitle", () => {
     expect(normalizeTitle(title)).toBe(expected);
   });
 
+  test.each([
+    ["C++ Dev", "cplusplus developer"],
+    ["C# Dev", "csharp developer"],
+    ["F# Dev", "fsharp developer"],
+  ])("spells out the symbol in %s", (title, expected) => {
+    expect(normalizeTitle(title)).toBe(expected);
+  });
+
+  test("keeps C++, C#, F# and C titles apart", () => {
+    const titles = [
+      "C++ Developer",
+      "C# Developer",
+      "F# Developer",
+      "C Developer",
+    ].map(normalizeTitle);
+
+    expect(new Set(titles).size).toBe(titles.length);
+  });
+
+  test("matches symbols in any case", () => {
+    expect(normalizeTitle("c++ developer")).toBe(
+      normalizeTitle("C++ Developer"),
+    );
+  });
+
+  test("stays idempotent with symbols", () => {
+    const once = normalizeTitle("Sr. C# Dev");
+
+    expect(normalizeTitle(once)).toBe(once);
+  });
+
   test("folds accents", () => {
     expect(normalizeTitle("Développeur Sr.")).toBe(
       normalizeTitle("Developpeur Sr."),
@@ -236,6 +267,12 @@ describe("jobFingerprint", () => {
         title: "Developpeur",
         location: "Montreal, QC",
       }),
+    );
+  });
+
+  test("C++ and C# jobs at the same company and city stay apart", () => {
+    expect(jobFingerprint({ ...base, title: "C++ Developer" })).not.toBe(
+      jobFingerprint({ ...base, title: "C# Developer" }),
     );
   });
 

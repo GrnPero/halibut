@@ -26,6 +26,13 @@ export const TITLE_ABBREVIATIONS: Readonly<Record<string, string>> = {
   dev: "developer",
 };
 
+/** Title symbols that tell languages apart, spelled out before punctuation is stripped. */
+export const TITLE_SYMBOLS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\bc\+\+/gi, " cplusplus "],
+  [/\bc#/gi, " csharp "],
+  [/\bf#/gi, " fsharp "],
+];
+
 /** Normalized locations that name no city, so they give a null city. */
 export const NON_CITY_LOCATIONS = [
   "remote",
@@ -98,13 +105,18 @@ export function normalizeCompanyName(name: string): string {
 }
 
 /**
- * Normalizes a job title, expanding common abbreviations.
+ * Normalizes a job title, spelling out language symbols and expanding common abbreviations.
  *
  * @param title - The job title as the listing gives it.
- * @returns The lowercased title without punctuation, with abbreviations spelled out.
+ * @returns The lowercased title without punctuation, with symbols and abbreviations spelled out.
  */
 export function normalizeTitle(title: string): string {
-  return toWords(title)
+  const spelled = TITLE_SYMBOLS.reduce(
+    (text, [symbol, word]) => text.replace(symbol, word),
+    title,
+  );
+
+  return toWords(spelled)
     .split(" ")
     .map((word) =>
       Object.hasOwn(TITLE_ABBREVIATIONS, word)
