@@ -28,6 +28,10 @@ describe("normalizeCompanyName", () => {
     "Acme Co",
     "Acme Co., Ltd.",
     "  acme   inc  ",
+    "Acme Corporation",
+    "Acme Incorporated",
+    "Acme Limited",
+    "Acme Company",
   ])("%s becomes acme", (name) => {
     expect(normalizeCompanyName(name)).toBe("acme");
   });
@@ -40,8 +44,12 @@ describe("normalizeCompanyName", () => {
     expect(normalizeCompanyName("Co Op Labs")).toBe("co op labs");
   });
 
-  test("keeps a name that is only a suffix word", () => {
-    expect(normalizeCompanyName("Co")).toBe("co");
+  test.each(["Co", "Company"])("keeps %s when it's the only word", (name) => {
+    expect(normalizeCompanyName(name)).toBe(name.toLowerCase());
+  });
+
+  test("folds accents, so Nestlé and Nestle match", () => {
+    expect(normalizeCompanyName("Nestlé")).toBe(normalizeCompanyName("Nestle"));
   });
 
   test("strips punctuation and collapses whitespace", () => {
@@ -89,6 +97,12 @@ describe("normalizeTitle", () => {
     expect(normalizeTitle(title)).toBe(expected);
   });
 
+  test("folds accents", () => {
+    expect(normalizeTitle("Développeur Sr.")).toBe(
+      normalizeTitle("Developpeur Sr."),
+    );
+  });
+
   test("is idempotent", () => {
     const once = normalizeTitle("Sr. SWE");
 
@@ -102,8 +116,16 @@ describe("normalizeCity", () => {
     ["Los Angeles, California, United States", "los angeles"],
     ["San Francisco", "san francisco"],
     ["  New   York , NY ", "new york"],
+    ["Hybrid remote in Irvine, CA", "irvine"],
+    ["Hybrid - Irvine, CA", "irvine"],
+    ["On-site in Irvine, CA", "irvine"],
+    ["Remote or hybrid in Irvine, CA", "irvine"],
   ])("%s becomes %s", (location, expected) => {
     expect(normalizeCity(location)).toBe(expected);
+  });
+
+  test("folds accents, so Montréal and Montreal match", () => {
+    expect(normalizeCity("Montréal, QC")).toBe(normalizeCity("Montreal, QC"));
   });
 
   test.each([
@@ -115,6 +137,8 @@ describe("normalizeCity", () => {
     "United States",
     "USA",
     "Anywhere",
+    "Hybrid",
+    "Hybrid remote",
   ])("%s gives null", (location) => {
     expect(normalizeCity(location)).toBeNull();
   });
@@ -185,6 +209,34 @@ describe("jobFingerprint", () => {
     expect(jobFingerprint({ ...base, location: "" })).toBe(remote);
     expect(jobFingerprint({ ...base, location: null })).toBe(remote);
     expect(jobFingerprint({ ...base, location: "Remote - US" })).toBe(remote);
+  });
+
+  test("a hybrid listing matches the same job listed by city", () => {
+    expect(
+      jobFingerprint({ ...base, location: "Hybrid remote in Irvine, CA" }),
+    ).toBe(jobFingerprint(base));
+  });
+
+  test("hybrid listings in different cities stay apart", () => {
+    expect(
+      jobFingerprint({ ...base, location: "Hybrid - Irvine, CA" }),
+    ).not.toBe(jobFingerprint({ ...base, location: "Hybrid - Austin, TX" }));
+  });
+
+  test("accented and plain spellings match", () => {
+    expect(
+      jobFingerprint({
+        company: "Nestlé",
+        title: "Développeur",
+        location: "Montréal, QC",
+      }),
+    ).toBe(
+      jobFingerprint({
+        company: "Nestle",
+        title: "Developpeur",
+        location: "Montreal, QC",
+      }),
+    );
   });
 
   test("is a SHA-256 hex digest", () => {

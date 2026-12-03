@@ -4,8 +4,18 @@ import { createHash } from "node:crypto";
 
 // Halibut: pure normalizers that build Company.normalizedName and Job.fingerprint.
 
-/** Legal-form words dropped from the end of a company name (dotted forms too, since punctuation goes first). */
-export const COMPANY_SUFFIXES = ["inc", "llc", "ltd", "corp", "co"] as const;
+/** Legal-form words dropped from the end of a company name: abbreviated, dotted and spelled out. */
+export const COMPANY_SUFFIXES = [
+  "inc",
+  "incorporated",
+  "llc",
+  "ltd",
+  "limited",
+  "corp",
+  "corporation",
+  "co",
+  "company",
+] as const;
 
 /** Title abbreviations and the words they expand to, matched as whole words. */
 export const TITLE_ABBREVIATIONS: Readonly<Record<string, string>> = {
@@ -29,11 +39,24 @@ export const NON_CITY_LOCATIONS = [
 /** Joins the fingerprint parts; normalized parts hold only letters, digits and spaces, so it can't appear in them. */
 export const FINGERPRINT_SEPARATOR = "\u0000";
 
+/** Work-mode words dropped from the start of a location ("Hybrid remote in Irvine", "On-site - Irvine"). */
+export const LOCATION_PREFIX_WORDS = [
+  "hybrid",
+  "remote",
+  "onsite",
+  "on",
+  "site",
+  "in",
+  "or",
+] as const;
+
 const REMOTE_WORD = "remote";
+const HYBRID_WORD = "hybrid";
 const LOCATION_SEGMENT_SEPARATOR = ",";
 
 const companySuffixes = new Set<string>(COMPANY_SUFFIXES);
 const nonCityLocations = new Set<string>(NON_CITY_LOCATIONS);
+const locationPrefixWords = new Set<string>(LOCATION_PREFIX_WORDS);
 
 /** A listing's raw company, title and location, as the source gives them. */
 export type FingerprintInput = {
@@ -43,14 +66,15 @@ export type FingerprintInput = {
 };
 
 /**
- * Lowercases text, turns anything but letters and digits into spaces and collapses them.
+ * Drops accents, lowercases, turns anything but letters and digits into spaces and collapses them.
  *
  * @param text - The raw text.
  * @returns The words, joined by single spaces.
  */
 function toWords(text: string): string {
   return text
-    .normalize("NFKC")
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
@@ -94,16 +118,26 @@ export function normalizeTitle(title: string): string {
  * Takes the city out of a location string like "Irvine, CA".
  *
  * @param location - The location as the listing gives it.
- * @returns The normalized city, or null for remote, blank or unknown locations.
+ * @returns The normalized city without work-mode words, or null for fully remote, blank or unknown locations.
  */
 export function normalizeCity(
   location: string | null | undefined,
 ): string | null {
   if (!location) return null;
 
-  if (toWords(location).split(" ").includes(REMOTE_WORD)) return null;
+  const words = toWords(location).split(" ");
 
-  const city = toWords(location.split(LOCATION_SEGMENT_SEPARATOR)[0]);
+  // Hybrid labels say "remote" too, but still name a city.
+  if (words.includes(REMOTE_WORD) && !words.includes(HYBRID_WORD)) return null;
+
+  const cityWords = toWords(
+    location.split(LOCATION_SEGMENT_SEPARATOR)[0],
+  ).split(" ");
+
+  while (cityWords.length > 0 && locationPrefixWords.has(cityWords[0]))
+    cityWords.shift();
+
+  const city = cityWords.join(" ");
 
   if (!city || nonCityLocations.has(city)) return null;
 
