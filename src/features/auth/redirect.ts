@@ -3,8 +3,24 @@ import { config } from "@/server/config";
 /** Where a signed-in user lands when no safe `next` path is given. */
 export const HOME_PATH = "/";
 
-/** The login page; Sign out and route protection (sc-177) send users here. */
+/** The login page; Sign out and route protection send users here. */
 export const LOGIN_PATH = "/login";
+
+/** The query parameter that carries the page to return to after sign-in. */
+export const NEXT_PARAM = "next";
+
+/**
+ * Builds the login URL that returns to `next` after sign-in.
+ *
+ * @param next - The path the user was trying to open.
+ * @returns The login path, with `?next=` unless `next` is the home path.
+ */
+export function loginPath(next: string): string {
+  // Sign-in lands on home anyway, so skip the noise.
+  if (next === HOME_PATH) return LOGIN_PATH;
+
+  return `${LOGIN_PATH}?${new URLSearchParams({ [NEXT_PARAM]: next })}`;
+}
 
 /**
  * Picks where to go after signing in, accepting only same-origin paths.

@@ -16,7 +16,12 @@ export const messages = {
     signOut: "Sign out",
   },
   pages: {
-    jobs: { title: "Jobs" },
+    jobs: {
+      title: "Jobs",
+      // Temporary debug list; sc-183 removes it.
+      searchAreasHeading: "Your search areas",
+      noSearchAreas: "No search areas yet.",
+    },
     applications: { title: "Applications" },
     login: { title: "Sign in" },
   },

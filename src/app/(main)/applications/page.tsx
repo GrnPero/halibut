@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { RequireSession } from "@/components/layout/require-session";
 import { messages } from "@/lib/messages";
 
 export const metadata: Metadata = { title: messages.pages.applications.title };
@@ -11,5 +12,10 @@ export const metadata: Metadata = { title: messages.pages.applications.title };
  * @returns The Applications page.
  */
 export default function ApplicationsPage() {
-  return <PageHeader title={messages.pages.applications.title} />;
+  return (
+    <>
+      <RequireSession />
+      <PageHeader title={messages.pages.applications.title} />
+    </>
+  );
 }
