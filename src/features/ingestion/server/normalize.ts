@@ -1,0 +1,133 @@
+import "server-only";
+
+import { createHash } from "node:crypto";
+
+// Halibut: pure normalizers that build Company.normalizedName and Job.fingerprint.
+
+/** Legal-form words dropped from the end of a company name (dotted forms too, since punctuation goes first). */
+export const COMPANY_SUFFIXES = ["inc", "llc", "ltd", "corp", "co"] as const;
+
+/** Title abbreviations and the words they expand to, matched as whole words. */
+export const TITLE_ABBREVIATIONS: Readonly<Record<string, string>> = {
+  sr: "senior",
+  jr: "junior",
+  eng: "engineer",
+  swe: "software engineer",
+  dev: "developer",
+};
+
+/** Normalized locations that name no city, so they give a null city. */
+export const NON_CITY_LOCATIONS = [
+  "remote",
+  "anywhere",
+  "worldwide",
+  "united states",
+  "usa",
+  "us",
+] as const;
+
+/** Joins the fingerprint parts; normalized parts hold only letters, digits and spaces, so it can't appear in them. */
+export const FINGERPRINT_SEPARATOR = "\u0000";
+
+const REMOTE_WORD = "remote";
+const LOCATION_SEGMENT_SEPARATOR = ",";
+
+const companySuffixes = new Set<string>(COMPANY_SUFFIXES);
+const nonCityLocations = new Set<string>(NON_CITY_LOCATIONS);
+
+/** A listing's raw company, title and location, as the source gives them. */
+export type FingerprintInput = {
+  company: string;
+  title: string;
+  location?: string | null;
+};
+
+/**
+ * Lowercases text, turns anything but letters and digits into spaces and collapses them.
+ *
+ * @param text - The raw text.
+ * @returns The words, joined by single spaces.
+ */
+function toWords(text: string): string {
+  return text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+}
+
+/**
+ * Normalizes a company name for `Company.normalizedName`.
+ *
+ * @param name - The company name as the listing gives it.
+ * @returns The lowercased name without punctuation or trailing legal suffixes.
+ */
+export function normalizeCompanyName(name: string): string {
+  // Drop periods outright so "L.L.C." reads as "llc", not "l l c".
+  const words = toWords(name.replaceAll(".", "")).split(" ");
+
+  // Keep the last word, so a company called "Co" still has a name.
+  while (words.length > 1 && companySuffixes.has(words[words.length - 1]))
+    words.pop();
+
+  return words.join(" ");
+}
+
+/**
+ * Normalizes a job title, expanding common abbreviations.
+ *
+ * @param title - The job title as the listing gives it.
+ * @returns The lowercased title without punctuation, with abbreviations spelled out.
+ */
+export function normalizeTitle(title: string): string {
+  return toWords(title)
+    .split(" ")
+    .map((word) =>
+      Object.hasOwn(TITLE_ABBREVIATIONS, word)
+        ? TITLE_ABBREVIATIONS[word]
+        : word,
+    )
+    .join(" ");
+}
+
+/**
+ * Takes the city out of a location string like "Irvine, CA".
+ *
+ * @param location - The location as the listing gives it.
+ * @returns The normalized city, or null for remote, blank or unknown locations.
+ */
+export function normalizeCity(
+  location: string | null | undefined,
+): string | null {
+  if (!location) return null;
+
+  if (toWords(location).split(" ").includes(REMOTE_WORD)) return null;
+
+  const city = toWords(location.split(LOCATION_SEGMENT_SEPARATOR)[0]);
+
+  if (!city || nonCityLocations.has(city)) return null;
+
+  return city;
+}
+
+/**
+ * Builds `Job.fingerprint` from a listing's raw company, title and location.
+ *
+ * @param input - The listing's raw values; each is normalized here.
+ * @returns The SHA-256 hex digest of the normalized company, title and city.
+ */
+export function jobFingerprint({
+  company,
+  title,
+  location,
+}: FingerprintInput): string {
+  const parts = [
+    normalizeCompanyName(company),
+    normalizeTitle(title),
+    normalizeCity(location) ?? "",
+  ];
+
+  return createHash("sha256")
+    .update(parts.join(FINGERPRINT_SEPARATOR))
+    .digest("hex");
+}
