@@ -31,8 +31,9 @@ export const UNSUPPORTED_UNIT_PATTERN =
 /** Words that make a single figure the top of the range ("Up to $140,000"). */
 export const MAX_ONLY_PATTERN = /\b(?:up to|max|maximum)\b/i;
 
-/** Words that make a single figure the bottom of the range ("From $100k", "$85,000+"); the + must touch the figure. */
-export const MIN_ONLY_PATTERN = /\b(?:from|starting at|min|minimum)\b|\dk?\+/i;
+/** Words that make a single figure the bottom of the range ("From $100k", "$85,000+"); the word must lead a figure and the + must touch one. */
+export const MIN_ONLY_PATTERN =
+  /\b(?:from|starting at|min|minimum)\b(?=\s*(?:of\s+)?(?:\$|usd|\d))|\dk?\+/i;
 
 /** Tax and contract labels ("W2", "W-2", "C2C", "1099", "401k") that hold digits but aren't pay. */
 export const NON_PAY_TOKEN_PATTERN =
@@ -41,6 +42,10 @@ export const NON_PAY_TOKEN_PATTERN =
 /** Working hours ("40 hrs/week", "40 hours per week", "8 hrs/day"), which aren't pay or a pay period. */
 export const HOURS_COUNT_PATTERN =
   /\d+(?:\.\d+)?\s*(?:hrs?|hours)\s*(?:\/\s*|per\s+|a\s+)?(?:week|wk|weekly|day|daily)\b/gi;
+
+/** Durations ("6 month contract", "12-month", "5+ years of experience"), which aren't pay. */
+export const DURATION_PATTERN =
+  /(?<![\d,.$])\d{1,2}\+?\s*-?\s*(?:months?|mos?|years?|yrs?)\b(?=\s*(?:contract|of|experience|exp|\+|,|;|\)|$))/gi;
 
 /** With no unit in the text, figures below this are read as hourly, the rest as yearly. */
 export const HOURLY_AMOUNT_CEILING = 1000;
@@ -102,7 +107,7 @@ function emptySalary(raw: string | null): ParsedSalary {
 }
 
 /**
- * Blanks out the numbers that aren't pay: percentages, tax labels and working hours.
+ * Blanks out the numbers that aren't pay: percentages, tax labels, working hours and durations.
  *
  * @param raw - The salary text.
  * @returns The text with those parts replaced by spaces.
@@ -111,7 +116,8 @@ function cleanSalaryText(raw: string): string {
   return raw
     .replace(PERCENT_PATTERN, " ")
     .replace(NON_PAY_TOKEN_PATTERN, " ")
-    .replace(HOURS_COUNT_PATTERN, " ");
+    .replace(HOURS_COUNT_PATTERN, " ")
+    .replace(DURATION_PATTERN, " ");
 }
 
 /**

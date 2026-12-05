@@ -95,6 +95,9 @@ export const ANNUAL_SALARIES: SalaryFixture[] = [
   yearly("$100,000 + 401k", 100000, 100000),
   yearly("$100,000 + bonus", 100000, 100000),
   yearly("$150,000/yr, 40 hrs/week", 150000, 150000),
+  // Years of experience are not pay figures.
+  yearly("$100k/yr, min 2 yrs experience", 100000, 100000),
+  yearly("$120,000/yr, 5+ years of experience", 120000, 120000),
 ];
 
 /** Hourly rates, which get annualized. */
@@ -110,6 +113,9 @@ export const HOURLY_SALARIES: SalaryFixture[] = [
   hourly("$70/hr C2C", 70, 70),
   hourly("$65/hr 1099", 65, 65),
   hourly("$55/hr, 40 hours per week", 55, 55),
+  // Contract lengths are not pay figures.
+  hourly("$70/hr, 6 month contract", 70, 70),
+  hourly("$70/hr, 12-month contract", 70, 70),
 ];
 
 /** Ranges with only one end. */
