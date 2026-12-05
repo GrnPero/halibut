@@ -40,7 +40,7 @@ Before any feature work.
 
 - [x] sc-178: normalizers + fingerprint (either order with sc-179, sc-180) (PR #16)
 - [x] sc-179: salary parser (PR #17)
-- [ ] sc-180: role-category rules
+- [x] sc-180: role-category rules (PR #18)
 - [ ] sc-181: IngestionService, after sc-178, sc-179 and sc-180
 - [ ] sc-182: Larajobs RSS, after sc-181
 - [ ] sc-183: plain job list + Search more, after sc-182
