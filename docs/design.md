@@ -322,9 +322,12 @@ Each fetch does this for each source:
    terms checked; confirm the current wording), so a daily cleanup clears the
    coordinates of jobs first found more than 30 days ago. Those jobs then show
    without a distance.
-8. **Parse salary.** Keep the original text in `Job.salaryRaw`, and fill
-   `salaryMin`, `salaryMax`, `salaryPeriod` and the annualized figures (hourly
-   × 2,080) when it can be parsed.
+8. **Parse salary.** `parseSalary()` (`src/features/ingestion/server/salary.ts`)
+   keeps the original text in `Job.salaryRaw` and fills `salaryMin`,
+   `salaryMax` and `salaryPeriod` as posted when it can be parsed. It also
+   returns `annualMin` and `annualMax` (hourly × `config.salary.hoursPerYear`,
+   default 2,080) for the hard filter; they aren't stored. Monthly, weekly and
+   daily pay is left unparsed, since `SalaryPeriod` holds only year and hour.
 9. **Apply hard filters.** Set `Job.passedHardFilters` and `Job.filterReasons`.
    Failing jobs are hidden, never deleted.
 10. **Embed.** If the job has a description, request its embedding and store it

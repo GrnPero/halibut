@@ -1,6 +1,6 @@
 # Halibut roadmap
 
-As of 2026-12-02. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same phase list. This file is the summary and the planned order.
+As of 2026-12-04. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same phase list. This file is the summary and the planned order.
 
 ## Phases
 
@@ -39,7 +39,7 @@ Before any feature work.
 ### 4. Ingestion core + Larajobs
 
 - [x] sc-178: normalizers + fingerprint (either order with sc-179, sc-180) (PR #16)
-- [ ] sc-179: salary parser
+- [x] sc-179: salary parser (PR #17)
 - [ ] sc-180: role-category rules
 - [ ] sc-181: IngestionService, after sc-178, sc-179 and sc-180
 - [ ] sc-182: Larajobs RSS, after sc-181
