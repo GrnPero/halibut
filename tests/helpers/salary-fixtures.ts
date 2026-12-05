@@ -88,6 +88,13 @@ export const ANNUAL_SALARIES: SalaryFixture[] = [
   yearly("120K/yr", 120000, 120000),
   yearly("USD 130,000 per year", 130000, 130000),
   yearly("$95,000", 95000, 95000),
+  // A k on the second figure covers both.
+  yearly("$120-150k", 120000, 150000),
+  yearly("$120 - 150K", 120000, 150000),
+  // Benefits and working hours are not pay figures.
+  yearly("$100,000 + 401k", 100000, 100000),
+  yearly("$100,000 + bonus", 100000, 100000),
+  yearly("$150,000/yr, 40 hrs/week", 150000, 150000),
 ];
 
 /** Hourly rates, which get annualized. */
@@ -97,6 +104,12 @@ export const HOURLY_SALARIES: SalaryFixture[] = [
   hourly("$55.50/hr", 55.5, 55.5),
   // No unit, but too small to be a yearly salary.
   hourly("$45 - $55", 45, 55),
+  // Tax and contract labels are not pay figures.
+  hourly("$60/hr W2", 60, 60),
+  hourly("$60/hr W-2", 60, 60),
+  hourly("$70/hr C2C", 70, 70),
+  hourly("$65/hr 1099", 65, 65),
+  hourly("$55/hr, 40 hours per week", 55, 55),
 ];
 
 /** Ranges with only one end. */
@@ -104,6 +117,7 @@ export const OPEN_ENDED_SALARIES: SalaryFixture[] = [
   yearly("Up to $140,000", null, 140000),
   yearly("From $100k", 100000, null),
   yearly("$85,000+", 85000, null),
+  yearly("$120k+", 120000, null),
 ];
 
 /** Ranges written top first, which come back in order. */
