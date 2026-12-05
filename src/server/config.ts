@@ -47,6 +47,9 @@ const loginThrottle = {
   ),
 };
 
+// Paid hours in a year (40 × 52), used to put hourly pay on an annual scale.
+const salaryHoursPerYear = positiveIntFromEnv("SALARY_HOURS_PER_YEAR", 2080);
+
 // The address the app is served at. Better Auth reads the same variable.
 const appOrigin = originFromEnv("BETTER_AUTH_URL", "http://localhost:3000");
 
@@ -54,6 +57,7 @@ const appOrigin = originFromEnv("BETTER_AUTH_URL", "http://localhost:3000");
 export const config = {
   app: { origin: appOrigin },
   auth: { passwordMinLength, passwordMaxLength, loginThrottle },
+  salary: { hoursPerYear: salaryHoursPerYear },
 } as const;
 
 /**
