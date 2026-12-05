@@ -10,6 +10,7 @@
 import { z } from "zod";
 
 import { EmploymentType, SalaryPeriod, Verdict, WorkMode } from "@/lib/enums";
+import { config } from "@/server/config";
 
 // "Separate facts, reasonable inferences, and unknowns."
 const basis = z.enum(["confirmed", "inferred", "unknown"]);
@@ -140,17 +141,25 @@ export type SalaryThresholds = {
   salaryFloor: number;
 };
 
-const HOURS_PER_YEAR = 2080;
-
-// An hourly contract rate is not equivalent to the same W-2 salary (no
-// benefits, no paid time off). This only puts both on one scale for sorting.
+/**
+ * Puts hourly and yearly pay on one annual scale for comparing.
+ *
+ * An hourly contract rate is not equivalent to the same W-2 salary (no
+ * benefits, no paid time off); this is for sorting and thresholds only.
+ *
+ * @param amount - The pay figure, or null.
+ * @param period - The period the figure is for, or null.
+ * @returns The yearly figure, or null when either input is null.
+ */
 export function annualize(
   amount: number | null,
   period: SalaryPeriod | null,
 ): number | null {
   if (amount === null || period === null) return null;
 
-  return period === "hour" ? Math.round(amount * HOURS_PER_YEAR) : amount;
+  return period === "hour"
+    ? Math.round(amount * config.salary.hoursPerYear)
+    : amount;
 }
 
 // Thresholds come from the active Framework row, not from code, so they stay
