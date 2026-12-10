@@ -50,6 +50,12 @@ const loginThrottle = {
 // Paid hours in a year (40 × 52), used to put hourly pay on an annual scale.
 const salaryHoursPerYear = positiveIntFromEnv("SALARY_HOURS_PER_YEAR", 2080);
 
+// A fetch still "running" after this long counts as crashed, so it can't block fetching forever.
+const ingestionStaleRunMinutes = positiveIntFromEnv(
+  "INGESTION_STALE_RUN_MINUTES",
+  15,
+);
+
 // The address the app is served at. Better Auth reads the same variable.
 const appOrigin = originFromEnv("BETTER_AUTH_URL", "http://localhost:3000");
 
@@ -58,6 +64,7 @@ export const config = {
   app: { origin: appOrigin },
   auth: { passwordMinLength, passwordMaxLength, loginThrottle },
   salary: { hoursPerYear: salaryHoursPerYear },
+  ingestion: { staleRunMinutes: ingestionStaleRunMinutes },
 } as const;
 
 /**

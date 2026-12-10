@@ -335,7 +335,8 @@ Each fetch does this for each source:
    keeps the original text in `Job.salaryRaw` and fills `salaryMin`,
    `salaryMax` and `salaryPeriod` as posted when it can be parsed. It also
    returns `annualMin` and `annualMax` (hourly × `config.salary.hoursPerYear`,
-   default 2,080) for the hard filter; they aren't stored. Monthly, weekly and
+   default 2,080), which ingestion stores in `Job.annualizedMin` and
+   `annualizedMax` for the hard filter and sorting. Monthly, weekly and
    daily pay is left unparsed, since `SalaryPeriod` holds only year and hour.
 9. **Apply hard filters.** Set `Job.passedHardFilters` and `Job.filterReasons`.
    Failing jobs are hidden, never deleted.
@@ -372,10 +373,17 @@ updates the sighting instead of adding a duplicate.
 Starting the app does not fetch anything. A fetch on every startup would spend
 JSearch requests without being asked for.
 
-**No overlapping runs.** Before starting, check for an `IngestRun` with status
-`running`, and skip if there is one. A run that has been `running` for longer
-than a set limit (for example 15 minutes) counts as crashed and is ignored, so
-one crash cannot block fetching forever.
+**No overlapping runs.** Before starting a source, check for an `IngestRun` of
+that source with status `running`, and skip the source if there is one. The
+check and the new run's row share one serializable transaction, so two
+overlapping clicks can't both start it. A run that has been `running` for
+longer than `INGESTION_STALE_RUN_MINUTES` (default 15) counts as crashed and is
+ignored, so one crash cannot block fetching forever.
+
+**Matching a listing to a job.** A sighting already stored for the same source
+and external ID decides the job first, so a listing still matches after the
+board edits its title. Otherwise the fingerprint decides, and failing both, the
+listing becomes a new job.
 
 ## 7. Matching
 

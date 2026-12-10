@@ -42,6 +42,10 @@ export const messages = {
       SIGN_IN_FAILED: "Couldn't sign in. Try again.",
     },
   },
+  ingestion: {
+    // Stored on a failed IngestRun when the source threw something that isn't an Error.
+    unknownError: "The source failed with an unknown error.",
+  },
   // npm run user:create. Too short, too long, invalid email and email taken
   // reuse Better Auth's own texts (BASE_ERROR_CODES).
   account: {
