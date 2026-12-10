@@ -24,17 +24,16 @@ export type RoleClassification = {
 export const ROLE_RULES: ReadonlyArray<RoleRule> = [
   { pattern: /\bfull ?stack\b/, category: "full_stack" },
   {
-    pattern: /\b(?:back ?end and front ?end|front ?end and back ?end)\b/,
+    // normalizeTitle() turns "/", "&" and "," into spaces, so "and" is optional.
+    pattern:
+      /\b(?:back ?end (?:and )?front ?end|front ?end (?:and )?back ?end)\b/,
     category: "full_stack",
   },
   { pattern: /\bback ?end\b/, category: "backend" },
   { pattern: /\bserver side\b/, category: "backend" },
   { pattern: /\bfront ?end\b/, category: "frontend" },
   { pattern: /\bui (?:engineer|developer)\b/, category: "frontend" },
-  {
-    pattern: /\b(?:mobile|ios|android|react native|flutter)\b/,
-    category: "mobile",
-  },
+  { pattern: /\b(?:mobile|ios|android)\b/, category: "mobile" },
   {
     pattern: /\b(?:ai|ml|llm|genai|machine learning|artificial intelligence)\b/,
     category: "ai_engineering",
@@ -44,6 +43,11 @@ export const ROLE_RULES: ReadonlyArray<RoleRule> = [
       /\b(?:devops|sre|site reliability|platform|cloud|infrastructure|data engineer|qa|quality assurance|test|sdet|security|embedded|firmware|game)\b/,
     category: "other",
   },
+];
+
+/** Stack-name rules, used only when no role rule matches, so a stack in a title never adds a conflict. */
+export const FRAMEWORK_RULES: ReadonlyArray<RoleRule> = [
+  { pattern: /\b(?:react native|flutter)\b/, category: "mobile" },
 ];
 
 /** Categories a full-stack match covers, so matching them too isn't a conflict. */
@@ -67,14 +71,19 @@ export const UNCLASSIFIED: RoleClassification = {
 export function classifyRole(title: string): RoleClassification {
   const normalized = normalizeTitle(title);
 
-  const matched = new Set(
-    ROLE_RULES.filter((rule) => rule.pattern.test(normalized)).map(
-      (rule) => rule.category,
-    ),
-  );
+  const matchAll = (rules: ReadonlyArray<RoleRule>) =>
+    new Set(
+      rules
+        .filter((rule) => rule.pattern.test(normalized))
+        .map((rule) => rule.category),
+    );
+
+  let matched = matchAll(ROLE_RULES);
 
   if (matched.has("full_stack"))
     for (const covered of FULL_STACK_COVERS) matched.delete(covered);
+
+  if (matched.size === 0) matched = matchAll(FRAMEWORK_RULES);
 
   if (matched.size !== 1) return UNCLASSIFIED;
 

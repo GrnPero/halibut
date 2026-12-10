@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import {
   classifyRole,
+  FRAMEWORK_RULES,
   ROLE_RULES,
   UNCLASSIFIED,
 } from "@/features/ingestion/server/classify";
@@ -49,6 +50,18 @@ describe("classifyRole", () => {
 
     expect(categories).not.toContain("unknown");
     expect(classifyRole("Solutions Engineer").category).toBeNull();
+  });
+
+  test("keeps framework names out of the role rules", () => {
+    const rolePatterns = ROLE_RULES.map((rule) => rule.pattern.source);
+
+    for (const rule of FRAMEWORK_RULES)
+      expect(rolePatterns).not.toContain(rule.pattern.source);
+
+    expect(classifyRole("React Native").category).toBe("mobile");
+    expect(ROLE_RULES.some((rule) => rule.pattern.test("react native"))).toBe(
+      false,
+    );
   });
 
   test.each(CLASSIFIED_CATEGORIES)("has a rule for %s", (category) => {
