@@ -129,7 +129,7 @@ If another Postgres already holds port 5432, Prisma connects to it and fails wit
   - When the PR opens, move the stories it delivers to In Review. After the merge, move them to Done.
   - When docs reference something a later story builds, tag it with that story here and add a "Done when" checkbox to that story to remove the tag.
 - **Update `docs/ROADMAP.md` and `docs/design.md` on the branch before the PR.** In the roadmap, mark the delivered stories done with the PR number, add any new stories, and update the "as of" date. When a story is added, closed or moved, update the epic description too. Fix any part of the design doc that no longer matches the code.
-- **Whenever work is left uncommitted, end the reply with a ready-to-paste commit command.** Give a one-line summary with the story tags in the first `-m`, and one bullet per change in the second `-m`. Give only the `git commit` command: no `git add` and no `git diff --cached` lines, because Rodrigo stages and checks the files himself:
+- **Whenever work is left uncommitted, end the reply with a ready-to-paste commit command.** Give a one-line summary with the story tags in the first `-m`, and one bullet per change in the second `-m`. Give only the `git commit` command: no `git add` and no `git diff --cached` lines, because the dev stages and checks the files themselves:
   ```sh
   git commit -m "Summary of change [sc-170]" -m "- First change
   - Second change"
