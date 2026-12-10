@@ -59,13 +59,39 @@ const ingestionStaleRunMinutes = positiveIntFromEnv(
 // The address the app is served at. Better Auth reads the same variable.
 const appOrigin = originFromEnv("BETTER_AUTH_URL", "http://localhost:3000");
 
+// Larajobs' MCP server, and where its OAuth sends the user back.
+const larajobs = {
+  mcpUrl: urlFromEnv("LARAJOBS_MCP_URL", "https://larajobs.com/mcp"),
+  // Only used if the server stops advertising its scopes.
+  scope: process.env.LARAJOBS_SCOPE?.trim() || "mcp:use",
+  callbackUrl: `${appOrigin}/api/larajobs/callback`,
+};
+
 /** Every tunable value in the app, grouped by area. */
 export const config = {
   app: { origin: appOrigin },
   auth: { passwordMinLength, passwordMaxLength, loginThrottle },
   salary: { hoursPerYear: salaryHoursPerYear },
   ingestion: { staleRunMinutes: ingestionStaleRunMinutes },
+  larajobs,
 } as const;
+
+/**
+ * Reads a URL from an env var, keeping it whole.
+ *
+ * @param name - The env var to read.
+ * @param fallback - The URL when the env var is unset or empty.
+ * @returns The URL as given.
+ * @throws If the env var is set but isn't a URL.
+ */
+function urlFromEnv(name: string, fallback: string): string {
+  const raw = process.env[name]?.trim() || fallback;
+
+  if (!URL.canParse(raw))
+    throw new Error(`${name} must be a URL, got "${raw}"`);
+
+  return raw;
+}
 
 /**
  * Reads a URL from an env var and keeps only its origin

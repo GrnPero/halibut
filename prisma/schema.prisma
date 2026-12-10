@@ -278,6 +278,28 @@ model IngestRun {
   sightings JobSighting[]
 
   @@index([source, startedAt])
+  @@index([userId, status])
+}
+
+// ---------- SourceConnection: a user's OAuth link to a job source ----------
+// One row per user and source (today only Larajobs' MCP server). Not Better
+// Auth's Account: linking there needs a verified email and an account ID,
+// and Larajobs' OAuth returns neither. Tokens are encrypted with
+// BETTER_AUTH_SECRET, so changing the secret means linking again.
+
+model SourceConnection {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  userId            String   @db.Uuid
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source            String // SourceKind in enums.ts
+  clientInformation Json? // the dynamic client registration, with its issuer
+  tokensEncrypted   String? // the token response as JSON, encrypted
+  codeVerifier      String? // PKCE verifier, kept between redirect and callback
+  oauthState        String? // the state sent to the authorize URL, checked once on callback
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([userId, source])
 }
 
 // ---------- ProcessedEmail: which alert emails are already handled ----------
@@ -311,16 +333,17 @@ model User {
   accounts      Account[]
 
   // Halibut data owned by this user (added to Better Auth's generated model)
-  companies       Company[]
-  jobs            Job[]
-  jobSightings    JobSighting[]
-  resumes         Resume[]
-  frameworks      Framework[]
-  evaluations     Evaluation[]
-  applications    Application[]
-  searchAreas     SearchArea[]
-  ingestRuns      IngestRun[]
-  processedEmails ProcessedEmail[]
+  companies         Company[]
+  jobs              Job[]
+  jobSightings      JobSighting[]
+  resumes           Resume[]
+  frameworks        Framework[]
+  evaluations       Evaluation[]
+  applications      Application[]
+  searchAreas       SearchArea[]
+  ingestRuns        IngestRun[]
+  processedEmails   ProcessedEmail[]
+  sourceConnections SourceConnection[]
 
   @@unique([email])
   @@map("user")

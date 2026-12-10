@@ -10,7 +10,7 @@ import { z } from "zod";
 // JobSighting.source, IngestRun.source
 export const SourceKind = z.enum([
   "jsearch",
-  "larajobs_rss",
+  "larajobs", // Larajobs' MCP server
   "email_alert",
   "manual", // pasted in by hand
   "sheet_import", // one-time import of the existing Google Sheet

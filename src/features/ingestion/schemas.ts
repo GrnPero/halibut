@@ -23,3 +23,14 @@ export const NormalizedListing = z.object({
 
 /** A listing that passed `NormalizedListing`. */
 export type NormalizedListing = z.infer<typeof NormalizedListing>;
+
+/** How a Larajobs link attempt ended; the callback passes it to the Account page. */
+export const LarajobsLinkResult = z.enum([
+  "linked",
+  "denied", // the user cancelled on Larajobs, or it returned an error
+  "state_mismatch", // the callback's state wasn't the one this user started
+  "failed", // the token exchange or anything after it failed
+]);
+
+/** A value of `LarajobsLinkResult`. */
+export type LarajobsLinkResult = z.infer<typeof LarajobsLinkResult>;

@@ -468,20 +468,21 @@ own.
 
 ![Halibut database tables](./halibut-schema.png)
 
-Ten Halibut tables, plus Better Auth's four (section 4). `Job` is the center.
+Eleven Halibut tables, plus Better Auth's four (section 4). `Job` is the center.
 
-| Table            | Holds                                                                | Why it exists                                                                 |
-| ---------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `Company`        | One row per employer                                                 | So a company is stored once                                                   |
-| `Job`            | One row per posting                                                  | The center of the app                                                         |
-| `JobSighting`    | One row per place a job was found                                    | Deduplication across sources                                                  |
-| `Resume`         | One row per resume version                                           | Each is a tab; jobs are ranked against it                                     |
-| `Evaluation`     | The framework verdict for a job                                      | Saved so it is not paid for twice                                             |
-| `Framework`      | Your evaluation framework and salary thresholds, one row per version | Keeps them out of the public repo and versions them; the newest row is active |
-| `Application`    | The Applications 2026 sheet tab                                      | Tracking, and the export back to Sheets                                       |
-| `SearchArea`     | Home bases for the radius filter                                     | Pomona, Los Angeles, Redlands; editable                                       |
-| `IngestRun`      | A log line per fetch                                                 | Shows when a source broke and what each run found                             |
-| `ProcessedEmail` | Which alert emails are already handled                               | So no email is processed, or paid for, twice                                  |
+| Table              | Holds                                                                | Why it exists                                                                          |
+| ------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `Company`          | One row per employer                                                 | So a company is stored once                                                            |
+| `Job`              | One row per posting                                                  | The center of the app                                                                  |
+| `JobSighting`      | One row per place a job was found                                    | Deduplication across sources                                                           |
+| `Resume`           | One row per resume version                                           | Each is a tab; jobs are ranked against it                                              |
+| `Evaluation`       | The framework verdict for a job                                      | Saved so it is not paid for twice                                                      |
+| `Framework`        | Your evaluation framework and salary thresholds, one row per version | Keeps them out of the public repo and versions them; the newest row is active          |
+| `Application`      | The Applications 2026 sheet tab                                      | Tracking, and the export back to Sheets                                                |
+| `SearchArea`       | Home bases for the radius filter                                     | Pomona, Los Angeles, Redlands; editable                                                |
+| `IngestRun`        | A log line per fetch                                                 | Shows when a source broke and what each run found                                      |
+| `ProcessedEmail`   | Which alert emails are already handled                               | So no email is processed, or paid for, twice                                           |
+| `SourceConnection` | A user's OAuth link to a job source (Larajobs), tokens encrypted     | Larajobs' OAuth gives no email or account ID, so Better Auth's `Account` can't hold it |
 
 Every Halibut table has a `userId` linking it to `User`. Apart from that link,
 `SearchArea` and `ProcessedEmail` have no relations to other tables on purpose.
@@ -504,16 +505,16 @@ local database and that ignored file, keep a backup (for example `pg_dump`).
   have only a creation time.
 - **Text "kind" columns** and where their allowed values are defined:
 
-| Column                                   | Enum in `src/lib/enums.ts` |
-| ---------------------------------------- | -------------------------- |
-| `Job.roleCategory`                       | `RoleCategory`             |
-| `Job.workMode`                           | `WorkMode`                 |
-| `Job.salaryPeriod`                       | `SalaryPeriod`             |
-| `Job.employmentType`                     | `EmploymentType`           |
-| `JobSighting.source`, `IngestRun.source` | `SourceKind`               |
-| `Evaluation.verdict`                     | `Verdict`                  |
-| `Application.status`                     | `ApplicationStatus`        |
-| `IngestRun.status`                       | `RunStatus`                |
+| Column                                                              | Enum in `src/lib/enums.ts` |
+| ------------------------------------------------------------------- | -------------------------- |
+| `Job.roleCategory`                                                  | `RoleCategory`             |
+| `Job.workMode`                                                      | `WorkMode`                 |
+| `Job.salaryPeriod`                                                  | `SalaryPeriod`             |
+| `Job.employmentType`                                                | `EmploymentType`           |
+| `JobSighting.source`, `IngestRun.source`, `SourceConnection.source` | `SourceKind`               |
+| `Evaluation.verdict`                                                | `Verdict`                  |
+| `Application.status`                                                | `ApplicationStatus`        |
+| `IngestRun.status`                                                  | `RunStatus`                |
 
 In `prisma/schema.prisma`, each of these columns ends with a
 `// <Enum> in enums.ts` comment, and any `@default` must be one of that enum's

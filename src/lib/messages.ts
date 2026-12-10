@@ -12,6 +12,7 @@ export const messages = {
   nav: {
     jobs: "Jobs",
     applications: "Applications",
+    account: "Account",
     uploadResume: "Upload Resume",
     signOut: "Sign out",
   },
@@ -23,7 +24,28 @@ export const messages = {
       noSearchAreas: "No search areas yet.",
     },
     applications: { title: "Applications" },
+    account: { title: "Account" },
     login: { title: "Sign in" },
+  },
+  larajobs: {
+    heading: "Larajobs",
+    description:
+      "Halibut reads Larajobs listings through its MCP server, signed in as you.",
+    linked: "Linked.",
+    notLinked: "Not linked.",
+    link: "Link Larajobs",
+    relink: "Link again",
+    linking: "Opening Larajobs…",
+    // The authorize URL couldn't be built (Larajobs down, registration refused).
+    startFailed: "Couldn't reach Larajobs. Try again.",
+    // Shown on the Account page after the callback, keyed by LarajobsLinkResult.
+    results: {
+      linked: "Larajobs is linked.",
+      denied: "Linking Larajobs was cancelled.",
+      state_mismatch:
+        "That link attempt expired or didn't start here. Try again.",
+      failed: "Couldn't finish linking Larajobs. Try again.",
+    },
   },
   login: {
     heading: "Sign in to Halibut",

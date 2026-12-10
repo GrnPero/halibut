@@ -97,6 +97,7 @@ describe("prisma/schema.prisma agrees with enums.ts", () => {
       "Application.status": "ApplicationStatus",
       "IngestRun.source": "SourceKind",
       "IngestRun.status": "RunStatus",
+      "SourceConnection.source": "SourceKind",
     });
   });
 
