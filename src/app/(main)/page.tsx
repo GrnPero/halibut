@@ -24,7 +24,7 @@ export default function JobsPage() {
   );
 }
 
-// Temporary: shows the scoped client working. sc-183 removes it.
+// Temporary: shows the scoped client working. sc-181 removes it.
 async function SearchAreasDebug() {
   const areas = await listSearchAreas(await getDb());
 

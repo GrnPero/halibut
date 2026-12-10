@@ -58,7 +58,7 @@ describe("proxy matcher", () => {
     "/_next/static/chunks/app.js",
     "/_next/image?url=x",
     "/favicon.ico",
-    "/logo.svg",
+    "/logo.png",
   ])("skips %s", (url) => {
     expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
   });

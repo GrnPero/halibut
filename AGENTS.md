@@ -58,7 +58,7 @@ npm run typecheck             # next typegen && tsc --noEmit
 npm test                      # Vitest, once; npm run test:watch reruns on change
 npm run test:integration      # integration tests against halibut_test (needs DATABASE_URL_TEST and db:up)
 npm run format                # Prettier; format:check only lists unformatted files
-npx shadcn@latest add <name>  # add a shadcn/ui component to src/components/ui (Rodrigo runs it)
+npx shadcn@latest add <name>  # add a shadcn/ui component to src/components/ui (the dev runs it)
 ```
 
 Tailwind loads through the `@tailwindcss/turbopack` loader in `next.config.ts`; there is no PostCSS config, and shadcn doesn't need one. The Turbopack build cache is off (`turbopackFileSystemCacheForBuild: false`) because it sometimes served stale CSS from that loader. Dark mode follows the OS (`prefers-color-scheme`), not a `.dark` class.
@@ -75,7 +75,7 @@ If another Postgres already holds port 5432, Prisma connects to it and fails wit
 ## Architecture
 
 - **Entry points stay thin.** Pages, Server Actions, Route Handlers and `scripts/` (≈ Laravel controllers and Artisan commands) read input, call a service, and respond. Business logic goes in a service in `src/features/` from the start, even when only one caller uses it today, so the next caller reuses it instead of copying it.
-- **Multi-step writes run in one transaction** (≈ `DB::transaction(fn)`): Prisma's `$transaction(async (tx) => …)`, or `runWithTransaction(ctx.adapter, …)` for Better Auth internal-adapter writes (real only because its Prisma adapter has `transaction: true`). Never clean up with compensating deletes. Keep network calls and hashing outside the transaction.
+- **Every write runs in a transaction, even a single create, update or delete** (≈ `DB::transaction(fn)`); a multi-step write runs in one. Use Prisma's `$transaction(async (tx) => …)`, or `runWithTransaction(ctx.adapter, …)` for Better Auth internal-adapter writes (real only because its Prisma adapter has `transaction: true`). Never clean up with compensating deletes. Keep network calls and hashing outside the transaction.
 - **Anything with dependencies is a service class** in `src/features/<feature>/server/*.service.ts`, one class per concern, with its dependencies (the scoped Prisma client, a model) passed to the constructor.
 - **Stateless steps are plain exported functions** that take their dependencies as arguments.
 - **Every page, Server Action and Route Handler verifies the session** with `verifySession()` (`src/server/session.ts`) or `getDb()`, which calls it. `src/proxy.ts` only checks that a cookie exists. A page that loads no data renders `<RequireSession />`. Never check in a layout: layouts don't re-render on navigation. Only `signIn` and `signOut` are exempt, and their comments say why.
@@ -85,7 +85,7 @@ If another Postgres already holds port 5432, Prisma connects to it and fails wit
   - Never import the plain `prisma` client (`src/server/db/prisma.ts`) outside `src/server/db/`. ESLint's `no-restricted-imports` rule enforces it; only `src/server/db/**`, `src/server/auth.ts`, `prisma/seed.ts` and `scripts/**` may.
   - **Not covered by the scope:** raw SQL, nested writes (`create: { sightings: { create } }`), and related rows loaded with `include`/`select`, which are scoped only through their parent. Create related rows with their own scoped call.
   - A compound unique key that includes `userId` (like `userId_label`) still needs `userId` in an `upsert`'s `where`. Upsert by `id`, or look up with `findFirst`, instead.
-  - **Raw SQL skips the scope.** Every function in `src/server/db/vectors.ts` (sc-187) takes `userId` explicitly.
+  - **Raw SQL skips the scope.** Every function in `src/server/db/vectors.ts` (sc-186) takes `userId` explicitly.
 - **Raw vector SQL lives only in `src/server/db/vectors.ts`.** Model calls go only through `src/server/llm/` (sc-186). No provider SDK is imported anywhere else.
 - **Files under any `server/` folder start with `import "server-only"`.**
 - **No barrel `index.ts` files.** Import from the file that defines the thing.
@@ -119,10 +119,10 @@ If another Postgres already holds port 5432, Prisma connects to it and fails wit
 
 ## How we work
 
-- **Never push to `main`.** Work on a branch, open a PR with `gh`, and merge only after Rodrigo approves. Opening the PR triggers the Claude review workflow, which posts inline comments.
+- **Never push to `main`.** Work on a branch, open a PR with `gh`, and merge only after the dev approves. Opening the PR triggers the Claude review workflow, which posts inline comments.
 - **Write the unit tests first, then the feature.** Start with failing tests that describe the behavior, then write the code that makes them pass.
-- **Build features in phases. After each phase, stop and let Rodrigo review. Start the next phase only after he says so.** The phases all belong to the same story and PR.
-- **Small PRs:** one concern each, with a diff a reviewer can read in a few minutes.
+- **One story = one branch = one PR, and each story leaves a working, demoable app.**
+- **Build each story in its phases (P1, P2, …), listed as the story's checklist. After each phase, stop and let the dev review. Start the next phase only after they say so.**
 - **PR descriptions follow `.github/pull_request_template.md`.** `gh pr create --body` skips the template, so write the body to a file in the scratchpad from the template and pass it with `--body-file`. Keep every heading, and write "None." under any that don't apply. **Leave every QA checkbox unticked:** they're for the reviewer's manual testing, and a pre-ticked box reads as already tested. Report checks Claude ran in "Additional Notes" as plain text, not checkboxes. End with the Claude Code attribution line.
 - **Stories live in Shortcut**, workspace "Personal Projects" (Standard workflow), epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP".
   - Put the bracketed tag, e.g. `[sc-170]`, in commit messages and PR bodies. Shortcut only links a PR to a story when it sees the bracketed form. Link stories the PR only partly fixes, or just mentions, by URL without the tag, so the merge doesn't close them.
@@ -167,15 +167,15 @@ Weigh how likely it is; the app only runs locally. Exception: these are **always
 This is for Claude in the working session, after the review posts. The reviewer only comments: it never files stories or touches Shortcut.
 
 1. **Verify the finding.** Read the code and check that the failure scenario can really happen. If it's wrong or hallucinated, reply with why, resolve the thread, and file nothing.
-2. **Check the circle.** If it's missing or wrong, set it by the rules above and tell Rodrigo.
+2. **Check the circle.** If it's missing or wrong, set it by the rules above and tell the dev.
 3. **Act on it:**
    - 🔴: the PR doesn't merge until it's fixed. Fix it in this PR, under the PR's existing stories. No new story.
-   - 🟡: list it for Rodrigo with a recommendation. File a To Do story in epic 161 only if he says yes, and link it by URL in the PR's "Related" line, not as a tag. Not fixed in this PR.
+   - 🟡: list it for the dev with a recommendation. File a To Do story in epic 161 only if they say yes, and link it by URL in the PR's "Related" line, not as a tag. Not fixed in this PR.
    - 🟢: no story. Reply "Nit, not fixing" and resolve the thread.
-   - 🟣: search epic 161 for an existing story and link it if there is one. Otherwise propose one, and file it only if Rodrigo says yes. Not fixed in this PR.
+   - 🟣: search epic 161 for an existing story and link it if there is one. Otherwise propose one, and file it only if the dev says yes. Not fixed in this PR.
    - Each filed story is a `bug` or a `chore`, and includes the problem, the failure scenario, and a fix code snippet.
-4. **Stop after two rounds of review fixes.** If a third push still draws a 🔴, ask Rodrigo before fixing it.
+4. **Stop after two rounds of review fixes.** If a third push still draws a 🔴, ask the dev before fixing it.
 
 ## Open work
 
-Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) is the source of truth, and its description carries the phase list. [`docs/ROADMAP.md`](docs/ROADMAP.md) mirrors it. **What to pick up next:** the first open story in the lowest unfinished phase. When a story is added, closed or moved, update its phase in both places.
+Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) is the source of truth, and its description carries the story list. [`docs/ROADMAP.md`](docs/ROADMAP.md) mirrors it. **What to pick up next:** the first open story, top to bottom. When a story is added, closed or moved, update both places.
