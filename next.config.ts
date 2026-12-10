@@ -5,8 +5,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
-    // The cached build sometimes serves stale CSS from the Tailwind loader.
+    // Both caches sometimes serve stale CSS from the Tailwind loader
+    // (e.g. a new @theme breakpoint missing until .next was deleted).
     turbopackFileSystemCacheForBuild: false,
+    turbopackFileSystemCacheForDev: false,
   },
   turbopack: {
     rules: {

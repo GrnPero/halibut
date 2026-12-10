@@ -61,7 +61,7 @@ npm run format                # Prettier; format:check only lists unformatted fi
 npx shadcn@latest add <name>  # add a shadcn/ui component to src/components/ui (the dev runs it)
 ```
 
-Tailwind loads through the `@tailwindcss/turbopack` loader in `next.config.ts`; there is no PostCSS config, and shadcn doesn't need one. The Turbopack build cache is off (`turbopackFileSystemCacheForBuild: false`) because it sometimes served stale CSS from that loader. Dark mode follows the OS (`prefers-color-scheme`), not a `.dark` class.
+Tailwind loads through the `@tailwindcss/turbopack` loader in `next.config.ts`; there is no PostCSS config, and shadcn doesn't need one. Turbopack's filesystem caches are off for both build and dev (`turbopackFileSystemCacheForBuild` and `turbopackFileSystemCacheForDev: false`) because they sometimes served stale CSS from that loader. If styles still look stale, stop `npm run dev`, delete `.next` and restart. Dark mode follows the OS (`prefers-color-scheme`), not a `.dark` class.
 
 If another Postgres already holds port 5432, Prisma connects to it and fails with errors like `type "vector" does not exist`. Stop that server first; the README has the details.
 
