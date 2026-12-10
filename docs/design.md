@@ -314,7 +314,16 @@ Each fetch does this for each source:
    fingerprint exists, attach a new `JobSighting` to it and update
    `Job.lastFoundAt`. Otherwise create the job.
 6. **Classify once.** For a new job, set `Job.roleCategory` from title rules,
-   falling back to Haiku for ambiguous titles. It is never reclassified.
+   falling back to Haiku for ambiguous titles. It is never reclassified. The
+   rules are `classifyRole()` in `src/features/ingestion/server/classify.ts`:
+   keyword patterns over the normalized title, matching role words ("full
+   stack", "backend", "ios", "devops"), not stack names. When no rule matches,
+   or rules for two categories match, it returns no category and the job is
+   saved as `unknown` until the Haiku fallback exists. A full-stack match
+   covers backend and frontend matches, so it isn't a conflict, and
+   "Frontend/Backend" counts as full stack whatever joins the two halves.
+   Stack names like React Native or Flutter count as mobile only when no role
+   word matches, so a stack named in a title never causes a conflict.
 7. **Locate.** If the source gave no coordinates, look up the job's city with
    Google's Geocoding API and store `Job.latitude` and `Job.longitude`. If the
    lookup fails, the job is kept with no distance. Google only allows its
