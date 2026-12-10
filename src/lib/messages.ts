@@ -18,7 +18,7 @@ export const messages = {
   pages: {
     jobs: {
       title: "Jobs",
-      // Temporary debug list; sc-183 removes it.
+      // Temporary debug list; sc-181 removes it.
       searchAreasHeading: "Your search areas",
       noSearchAreas: "No search areas yet.",
     },

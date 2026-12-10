@@ -5,6 +5,8 @@
 /* Dark mode follows the OS: Tailwind's default dark variant and the media query below. */
 
 @theme inline {
+  /* Narrowest width where the nav fits on one row with the logo alone. */
+  --breakpoint-xs: 30rem;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);

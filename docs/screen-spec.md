@@ -22,10 +22,10 @@ Shared layout in `src/app/(main)/layout.tsx`, used by every page except `/login`
 ### Nav (global, identical everywhere)
 
 - **Left: logo slot + "Halibut" wordmark.**
-  - For now: Lucide's "fish" icon at 32px, in `public/logo.svg`. It follows the OS light/dark theme.
-  - Later: a hand-drawn halibut (the girlfriend's art). Keep the slot square, and replace `public/logo.svg` so swapping it is a one-file change.
+  - The hand-drawn Halibut logo (the girlfriend's art), 32px tall, in `public/logo.png` (cropped to the drawing, about 2:1 wide): black on transparent, inverted to white when the OS theme is dark (`dark:invert`).
+  - Replacing `public/logo.png` swaps it everywhere. A replacement must also be dark on transparent for the inversion to work, and if its shape differs, update `LOGO_WIDTH` in `src/components/layout/nav.tsx`.
 - **Center/left: nav links:** Jobs (`/`), Applications (`/applications`). Highlight the active link; Jobs stays highlighted on `/jobs/[id]`.
-- **Right: Upload Resume** (opens the modal, sc-190) and **Sign out**, which ends the session and goes to `/login`. Upload Resume renders now but does nothing until sc-190.
+- **Right: Upload Resume** (opens the modal, sc-189) and **Sign out**, which ends the session and goes to `/login`. Upload Resume renders now but does nothing until sc-189.
 - No per-page buttons in the nav.
 
 ### Page header (per page)

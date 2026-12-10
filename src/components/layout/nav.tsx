@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { messages } from "@/lib/messages";
 
 // The one file to replace to change the logo everywhere.
-const LOGO_SRC = "/logo.svg";
+const LOGO_SRC = "/logo.png";
 
-// Square slot, in px (matches size-8).
-const LOGO_SIZE = 32;
+// Logo box in px: 32 tall (h-8), wide enough for the PNG's 1024×502 shape.
+const LOGO_HEIGHT = 32;
+const LOGO_WIDTH = 65;
 
 /**
  * The global nav, identical on every page: logo, page links, account buttons.
@@ -22,29 +23,37 @@ const LOGO_SIZE = 32;
 export function Nav({ signOutAction }: { signOutAction: () => Promise<void> }) {
   return (
     <nav className="border-b">
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-6 px-6">
-        <Link href="/" className="flex items-center gap-2">
-          {/* Empty alt: the wordmark next to it already names the app. */}
+      {/* Below xs the links wrap to a second row, so nothing overlaps the logo. */}
+      <div className="mx-auto flex min-h-14 w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-5 px-4 py-2 xs:flex-nowrap xs:py-0 sm:px-6">
+        <Link href="/" className="flex shrink-0 items-center gap-2">
+          {/* Empty alt: the wordmark next to it names the app (hidden visually on phones). */}
           <Image
             src={LOGO_SRC}
             alt=""
-            width={LOGO_SIZE}
-            height={LOGO_SIZE}
-            className="size-8"
+            width={LOGO_WIDTH}
+            height={LOGO_HEIGHT}
+            // The PNG is black on transparent; invert it to white on a dark OS theme.
+            className="h-8 w-auto dark:invert"
             loading="eager"
           />
-          <span className="text-lg font-semibold tracking-tight">
+          {/* Logo only on phones; the name stays for screen readers. */}
+          <span className="sr-only text-lg font-semibold tracking-tight sm:not-sr-only">
             {messages.app.name}
           </span>
         </Link>
 
-        <NavLinks />
+        <div className="order-last w-full xs:order-none xs:w-auto">
+          <NavLinks />
+        </div>
 
-        <div className="ml-auto flex items-center gap-2">
-          {/* Inert until sc-190 wires up the upload modal. */}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {/* Inert until sc-189 wires up the upload modal. */}
           <Button type="button" variant="outline">
             <Upload data-icon="inline-start" />
-            {messages.nav.uploadResume}
+            {/* Icon only on phones; the label stays for screen readers. */}
+            <span className="sr-only sm:not-sr-only">
+              {messages.nav.uploadResume}
+            </span>
           </Button>
           <SignOutButton action={signOutAction} />
         </div>
