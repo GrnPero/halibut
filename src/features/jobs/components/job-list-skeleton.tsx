@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import { messages } from "@/lib/messages";
 
 // Enough placeholder rows to fill the first screen.
@@ -17,9 +18,9 @@ export function JobListSkeleton() {
     >
       {Array.from({ length: PLACEHOLDER_ROWS }, (_, i) => (
         <li key={i} className="flex flex-col gap-2 py-4">
-          <div className="h-4 w-1/3 animate-pulse rounded-md bg-muted" />
-          <div className="h-4 w-1/5 animate-pulse rounded-md bg-muted" />
-          <div className="h-3 w-1/2 animate-pulse rounded-md bg-muted" />
+          <Skeleton className="h-4 w-1/3" />
+          <Skeleton className="h-4 w-1/5" />
+          <Skeleton className="h-3 w-1/2" />
         </li>
       ))}
     </ul>
