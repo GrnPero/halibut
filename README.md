@@ -4,7 +4,7 @@ A personal job-search app. Halibut pulls job postings from several sources into 
 
 The name: a halibut has a minimum keep size. Keep the good ones, throw the rest back.
 
-**Status: in development.** The design, database schema and seed are done; no features are built yet. Work is tracked in the Shortcut epic "Halibut - MVP" and in `docs/ROADMAP.md` once that exists. Halibut runs locally only. Nothing is hosted.
+**Status: in development.** Login, per-user data, ingestion and the Larajobs source are built, with a plain job list and a Search more button. Ranking, evaluation, applications and the other sources are next. Work is tracked in the Shortcut epic "Halibut - MVP" and in [`docs/ROADMAP.md`](docs/ROADMAP.md). Halibut runs locally only. Nothing is hosted.
 
 ## How it works
 
@@ -18,16 +18,18 @@ The full design is in [`docs/design.md`](docs/design.md), the screens in [`docs/
 
 ## Stack
 
-Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 with pgvector in Docker, Prisma 7 with the `pg` driver adapter, Better Auth (planned), the Vercel AI SDK with Claude and OpenAI (planned), and Zod.
+Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 with pgvector in Docker, Prisma 7 with the `pg` driver adapter, Better Auth, the MCP SDK (for Larajobs), the Vercel AI SDK with Claude and OpenAI (planned), and Zod.
 
 ## Layout
 
 ```
 src/
-  app/                    Next.js routes (still the create-next-app defaults)
-  features/evaluation/    schemas.ts: the framework evaluation (Zod)
-  server/db/              prisma.ts: the shared Prisma client (server-only)
-  lib/                    enums.ts: allowed values for every "kind" column
+  app/                    routes only: pages, layouts, Server Actions, Route Handlers
+  features/<feature>/     components/, server/ (services and queries), schemas.ts, tests
+  components/             ui/ (shadcn/ui, as the CLI writes it) and layout/ (nav, page header)
+  server/                 shared infrastructure: db, auth, session, config
+  lib/                    enums.ts, messages.ts (user-facing text), utils.ts
+scripts/        CLI commands run with tsx (user:create, larajobs:probe)
 tests/          Vitest setup, shared fixtures and DB helpers, and integration/ (unit tests sit next to the code)
 prisma/         schema.prisma, seed.ts (entry) and seeder.ts (the steps); migrations land here
 prompts/        job-evaluation-framework.example.md (your real one is git-ignored)
@@ -41,6 +43,7 @@ Each feature gets its own folder in `src/features/<feature>`. `src/app` holds on
 
 - Node 22.22.2 or later 22.x, Node 24.15 or later 24.x, or Node 26+ (`.nvmrc` pins 22)
 - Docker (for Postgres with pgvector)
+- A Larajobs account, linked from the app's Account page
 - API keys, as features land: Anthropic (evaluation), OpenAI (embeddings), JSearch (paid job search), and a Google Cloud project for Gmail and geocoding. `.env.example` lists them.
 
 ## Run locally
@@ -63,14 +66,15 @@ npm run db:migrate
 
 `npm run db:reset` drops every table and re-applies the migrations. It deletes all local data, including your account, and doesn't seed, so repeat the steps below afterwards.
 
-Create your account, set `SEED_USER_EMAIL` in `.env` to its email, then seed your search areas and first framework version. The account-creation command (`npm run user:create`) comes with login. Until then, insert the account by hand, using the email from `.env`:
+Create your account (it prompts for the password), set `SEED_USER_EMAIL` in `.env` to its email, then seed your search areas and first framework version:
 
 ```sh
-source <(grep '^SEED_USER_EMAIL=' .env)
-echo "INSERT INTO \"user\" (name, email, \"updatedAt\") VALUES ('Your Name', '$SEED_USER_EMAIL', now());" | npx prisma db execute --stdin
+npm run user:create -- --email you@example.com --name "Your Name"
 npm run db:seed
 npm run dev                   # http://localhost:3000
 ```
+
+Sign in, open **Account** and click **Link Larajobs** to sign in to Larajobs. Then **Search more** on the Jobs page fetches its jobs. Nothing is fetched until you click it.
 
 ### See the data
 
@@ -102,5 +106,5 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 - **The repo is public.** Never commit `.env`, resume files, the applications CSV, or `prompts/job-evaluation-framework.md`. Your framework and salary thresholds live only in that ignored file and your local database, so back the database up (for example with `pg_dump`).
 - Resume text, job postings and alert emails are sent to Anthropic and OpenAI to be evaluated, parsed and embedded.
 - Gmail access is read-only. Google's permission covers the whole mailbox; Halibut's code reads only the alert label.
-- Google tokens are stored encrypted with `BETTER_AUTH_SECRET`. Changing that secret means linking Google again.
+- Google and Larajobs tokens are stored encrypted with `BETTER_AUTH_SECRET`. Changing that secret means linking both again.
 - Every user's data is separate, and deleting a user deletes all of it.

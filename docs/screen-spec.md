@@ -11,7 +11,7 @@ Shared layout in `src/app/(main)/layout.tsx`, used by every page except `/login`
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ [🐟 logo] Halibut     Jobs   Applications        [+ Resume] │  ← Nav (same on every page)
+│ [🐟 logo] Halibut  Jobs  Applications  Account   [+ Resume] │  ← Nav (same on every page)
 ├──────────────────────────────────────────────────────────────┤
 │ Page title                               [page actions]      │  ← Page header (changes per page)
 ├──────────────────────────────────────────────────────────────┤
@@ -24,7 +24,7 @@ Shared layout in `src/app/(main)/layout.tsx`, used by every page except `/login`
 - **Left: logo slot + "Halibut" wordmark.**
   - The hand-drawn Halibut logo (the girlfriend's art), 32px tall, in `public/logo.png` (cropped to the drawing, about 2:1 wide): black on transparent, inverted to white when the OS theme is dark (`dark:invert`).
   - Replacing `public/logo.png` swaps it everywhere. A replacement must also be dark on transparent for the inversion to work, and if its shape differs, update `LOGO_WIDTH` in `src/components/layout/nav.tsx`.
-- **Center/left: nav links:** Jobs (`/`), Applications (`/applications`). Highlight the active link; Jobs stays highlighted on `/jobs/[id]`.
+- **Center/left: nav links:** Jobs (`/`), Applications (`/applications`), Account (`/account`). Highlight the active link; Jobs stays highlighted on `/jobs/[id]`.
 - **Right: Upload Resume** (opens the modal, sc-189) and **Sign out**, which ends the session and goes to `/login`. Upload Resume renders now but does nothing until sc-189.
 - No per-page buttons in the nav.
 
@@ -43,6 +43,7 @@ Main job feed, one feed per resume.
 
 - Title: Jobs
 - Action: **Search more** (fetches new jobs from every source, for every resume)
+- Beside it, after a click: how many jobs were new and already found, a link to the Account page if Larajobs isn't linked, or a short error.
 
 **Resume tabs** (Home only, not in the nav)
 
@@ -105,6 +106,22 @@ Quick in-and-out view of one job. Opens over the Home list.
 - shadcn/ui's `login-01` block, without its sign-up, forgot-password and social-login parts. Better Auth has no official UI; the third-party Better Auth UI package was turned down because it's built on Radix, and this project uses base-ui.
 - Wrong email or password: "Email or password is incorrect." (the same for both, so it never reveals which emails have accounts). Too many failed attempts: "Too many sign-in attempts. Try again later." (no wait time, so an attacker doesn't learn when to resume) Any other failure: "Couldn't sign in. Try again."
 - After signing in, go to the `?next=` path if it's on this site, otherwise Jobs.
+
+---
+
+## 6. Account — `/account`
+
+Links the job sources that need the user's own login.
+
+**Page header**
+
+- Title: Account
+
+**Body**
+
+- **Larajobs card:** whether Larajobs is linked, and a **Link Larajobs** button (**Link again** once linked). The button opens Larajobs' sign-in; Larajobs sends the user back here.
+- After that round trip, a line says how it went: "Larajobs is linked.", "Linking Larajobs was cancelled.", an expired or foreign attempt, or a generic failure.
+- When Search more runs without a working link, the Jobs page shows "Link Larajobs on the Account page", linking here.
 
 ---
 
