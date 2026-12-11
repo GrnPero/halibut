@@ -62,7 +62,7 @@ model Job {
   company      Company @relation(fields: [companyId], references: [id])
   title        String // sheet column: Position
   roleCategory String  @default("unknown") // RoleCategory in enums.ts; set once when the job is first saved
-  description  String? // null while a job is only a stub from an alert email
+  description  String? // null while a job is a stub: alert emails and Larajobs give no description
 
   // Location. sheet column: Location. Distance is computed at query time
   // from a SearchArea, so it is not stored.

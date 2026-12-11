@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Halibut
 
-A personal job-search app that runs locally only. It pulls postings from JSearch, the Larajobs RSS feed and Gmail job-alert emails into one deduplicated pool, ranks the pool against each resume, evaluates opened jobs with Claude against the user's framework, and tracks applications. The design is in [`docs/design.md`](docs/design.md), the screens in [`docs/screen-spec.md`](docs/screen-spec.md), the backlog in [`docs/open-questions.md`](docs/open-questions.md), and the planned order in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+A personal job-search app that runs locally only. It pulls postings from JSearch, Larajobs' MCP server and Gmail job-alert emails into one deduplicated pool, ranks the pool against each resume, evaluates opened jobs with Claude against the user's framework, and tracks applications. The design is in [`docs/design.md`](docs/design.md), the screens in [`docs/screen-spec.md`](docs/screen-spec.md), the backlog in [`docs/open-questions.md`](docs/open-questions.md), and the planned order in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 **Items tagged with a story, like "(sc-169)", don't exist yet.** That story builds them. Until it lands, don't run, import or create them; follow the rule they describe. The story that builds an item removes its tag in the same PR.
 

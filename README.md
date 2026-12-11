@@ -8,7 +8,7 @@ The name: a halibut has a minimum keep size. Keep the good ones, throw the rest 
 
 ## How it works
 
-- **Sources.** The JSearch API (listings Google for Jobs indexed from LinkedIn, Indeed, company sites and more), the Larajobs RSS feed, and job-alert emails read from one Gmail label.
+- **Sources.** The JSearch API (listings Google for Jobs indexed from LinkedIn, Indeed, company sites and more), Larajobs' MCP server (signed in with your Larajobs account), and job-alert emails read from one Gmail label.
 - **Ingestion.** Every listing is normalized, matched to a company, and deduplicated by a fingerprint of company, title and city. A job found by two sources is one job with two sightings.
 - **Ranking.** Jobs and resumes are embedded with OpenAI's `text-embedding-3-small`, stored in Postgres with pgvector, and each resume tab ranks the same pool of jobs by cosine similarity.
 - **Evaluation.** Opening a job asks Claude (Opus) to evaluate it against your framework. The output is checked against a Zod schema and saved, so each job is paid for once. Salary tiers are decided in code from your thresholds, not by the model.
