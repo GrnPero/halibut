@@ -1,6 +1,9 @@
 import "server-only";
 
+import { connectLarajobs } from "@/features/ingestion/server/larajobs/larajobs-client";
 import { LarajobsOAuthService } from "@/features/ingestion/server/larajobs/larajobs-oauth.service";
+import { LarajobsSource } from "@/features/ingestion/server/larajobs/larajobs.source";
+import type { Clock } from "@/features/ingestion/server/types";
 import { auth } from "@/server/auth";
 import { config } from "@/server/config";
 import type { ScopedDb } from "@/server/db/scope/scoped-db";
@@ -23,4 +26,24 @@ export async function larajobsOAuthFor(
     redirectUrl: config.larajobs.callbackUrl,
     scope: config.larajobs.scope,
   });
+}
+
+/**
+ * Builds the Larajobs source for the app, connecting as the user.
+ *
+ * @param db - The user's scoped client.
+ * @param clock - Returns the current time.
+ * @returns The source.
+ */
+export async function larajobsSourceFor(
+  db: ScopedDb,
+  clock: Clock,
+): Promise<LarajobsSource> {
+  const oauth = await larajobsOAuthFor(db);
+
+  return new LarajobsSource(
+    () => connectLarajobs(oauth, config.larajobs.mcpUrl),
+    clock,
+    config.larajobs,
+  );
 }

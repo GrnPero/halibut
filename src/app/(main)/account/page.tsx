@@ -7,7 +7,7 @@ import {
   LINK_RESULT_PARAM,
   parseLinkResult,
 } from "@/features/ingestion/larajobs-link";
-import { larajobsOAuthFor } from "@/features/ingestion/server/larajobs/larajobs-oauth.factory";
+import { larajobsOAuthFor } from "@/features/ingestion/server/larajobs/larajobs.factory";
 import { messages } from "@/lib/messages";
 import { getDb } from "@/server/db/session-db";
 

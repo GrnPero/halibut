@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 import { accountPathWithResult } from "@/features/ingestion/larajobs-link";
 import type { LarajobsLinkResult } from "@/features/ingestion/schemas";
 import { LarajobsStateMismatchError } from "@/features/ingestion/server/larajobs/errors";
-import { larajobsOAuthFor } from "@/features/ingestion/server/larajobs/larajobs-oauth.factory";
+import { larajobsOAuthFor } from "@/features/ingestion/server/larajobs/larajobs.factory";
 import type { ScopedDb } from "@/server/db/scope/scoped-db";
 import { getDb } from "@/server/db/session-db";
 

@@ -34,3 +34,51 @@ export const LarajobsLinkResult = z.enum([
 
 /** A value of `LarajobsLinkResult`. */
 export type LarajobsLinkResult = z.infer<typeof LarajobsLinkResult>;
+
+/** One location on a Larajobs job: an office, or a country remote applicants may be in. */
+const LarajobsLocation = z.object({
+  label: z.string(),
+  country: z.string().nullable(),
+  kind: z.string(), // "workplace" or "remote_eligibility"
+});
+
+/** A Larajobs salary; amounts are decimal strings. */
+const LarajobsSalary = z.object({
+  min: z.string().nullable(),
+  max: z.string().nullable(),
+  currency: z.string().nullable(),
+  period: z.string().nullable(),
+});
+
+/**
+ * One job from Larajobs' search_jobs tool, with only the fields Halibut uses.
+ * Unknown enum values are kept as strings so a new one doesn't drop the job.
+ */
+export const LarajobsJob = z.object({
+  // Larajobs' stable public ID.
+  id: z.string().trim().min(1),
+  title: z.string().trim().min(1),
+  company: z.string().trim().min(1),
+  // "direct": posted on Larajobs itself; "imported": copied from another board.
+  origin: z.enum(["direct", "imported"]),
+  // The other board's domain; null on direct posts.
+  source: z.string().nullable(),
+  posted_on: z.iso.date().nullable(),
+  application_url: z.url().nullable(),
+  details_url: z.url().nullable(),
+  workplace: z.array(z.string()).default([]),
+  employment: z.array(z.string()).default([]),
+  skills: z.array(z.string()).default([]),
+  locations: z.array(LarajobsLocation).default([]),
+  remote_worldwide: z.boolean().default(false),
+  salary: LarajobsSalary.nullable().default(null),
+});
+
+/** A job that passed `LarajobsJob`. */
+export type LarajobsJob = z.infer<typeof LarajobsJob>;
+
+/** One search_jobs page; each job is parsed on its own so a bad one is skipped. */
+export const LarajobsSearchPage = z.object({
+  jobs: z.array(z.unknown()),
+  next_cursor: z.string().min(1).nullable().optional(),
+});

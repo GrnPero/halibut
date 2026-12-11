@@ -19,6 +19,7 @@
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",
     "user:create": "tsx --conditions=react-server scripts/user-create.ts",
+    "larajobs:probe": "tsx --conditions=react-server scripts/larajobs-probe.ts",
     "prepare": "husky"
   },
   "lint-staged": {

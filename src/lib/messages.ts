@@ -28,11 +28,15 @@ export const messages = {
     login: { title: "Sign in" },
   },
   larajobs: {
+    // Stored as the publisher of jobs posted on Larajobs itself.
+    publisher: "LaraJobs",
     heading: "Larajobs",
     description:
       "Halibut reads Larajobs listings through its MCP server, signed in as you.",
     linked: "Linked.",
     notLinked: "Not linked.",
+    // Stored on a failed IngestRun when Search more runs without a working link.
+    notLinkedError: "Larajobs isn't linked. Link it on the Account page.",
     link: "Link Larajobs",
     relink: "Link again",
     linking: "Opening Larajobs…",
