@@ -19,6 +19,7 @@
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",
     "user:create": "tsx --conditions=react-server scripts/user-create.ts",
+    "larajobs:probe": "tsx --conditions=react-server scripts/larajobs-probe.ts",
     "prepare": "husky"
   },
   "lint-staged": {
@@ -30,6 +31,7 @@
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@better-auth/core": "1.7.25",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "better-auth": "1.7.25",

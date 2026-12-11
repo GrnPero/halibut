@@ -37,7 +37,7 @@ It has two purposes:
 
 **Goals for V1**
 
-- Pull postings from JSearch, the Larajobs RSS feed and Gmail job alert emails
+- Pull postings from JSearch, Larajobs' MCP server and Gmail job alert emails
   into one deduplicated list.
 - Show one tab per resume, with jobs ranked by similarity to that resume.
 - Evaluate a job against the framework when it is opened, and keep the result.
@@ -72,7 +72,7 @@ It has two purposes:
 | IDs           | UUIDv7 in Postgres's native `uuid` type. Better Auth's four tables are the exception: UUIDv4 from Postgres's `gen_random_uuid()`, Better Auth's standard on Postgres (`generateId: "uuid"`)                              | Common in TypeScript codebases; time-ordered; lets ingestion link rows before saving. Neither reason applies to the auth tables, which only Better Auth writes      |
 | Enums         | None in the database                                                                                                                                                                                                     | Every "kind" column is text. Allowed values live in `src/lib/enums.ts` and are checked before each write, so adding a value needs no migration                      |
 | Coordinates   | Plain `Float` latitude and longitude                                                                                                                                                                                     | Precise enough many times over; no PostGIS                                                                                                                          |
-| Job sources   | JSearch, Larajobs RSS, Gmail alert emails                                                                                                                                                                                | The boards themselves have no usable search API (section 5)                                                                                                         |
+| Job sources   | JSearch, Larajobs' MCP server, Gmail alert emails                                                                                                                                                                        | The boards themselves have no usable search API (section 5)                                                                                                         |
 | Matching      | Embeddings from OpenAI's `text-embedding-3-small` (1,536 numbers each) through the AI SDK's `embed` and `embedMany`, compared at query time                                                                              | Ranks by meaning, cheaply; no stored score because the score depends on the resume. Claude does not offer embeddings, so this is a second provider                  |
 | Evaluation    | Claude through the Vercel AI SDK, output checked with Zod                                                                                                                                                                | Structured, storable verdicts                                                                                                                                       |
 | Models        | Opus 5.5 (`claude-opus-5-5`) for the evaluation, Haiku 5.5 (`claude-haiku-5-5`) for email parsing and classification                                                                                                     | Spend on the judgment, save on the bulk work                                                                                                                        |
@@ -93,7 +93,7 @@ match score, `distanceMiles`, `closedAt`, `talkingMyselfIn`, `sortOrder`,
                  ┌──────────────────────── one computer ───────────────────────┐
                  │                                                             │
   JSearch API ───┤   ┌───────────────────┐         ┌────────────────────────┐  │
-  Larajobs RSS ──┼──▶│ Ingestion function│────────▶│ PostgreSQL + pgvector  │  │
+  Larajobs MCP ──┼──▶│ Ingestion function│────────▶│ PostgreSQL + pgvector  │  │
   Gmail label ───┤   │ (shared code)     │         │ (Docker)               │  │
                  │   └───────────────────┘         └────────────────────────┘  │
                  │      ▲             ▲                        ▲               │
@@ -265,11 +265,11 @@ however it is triggered.
 
 **Used in V1**
 
-| Source           | What it provides                                                                                                  | Notes                                                                                                                                                          |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| JSearch API      | Listings that Google for Jobs has indexed from LinkedIn, Indeed, ZipRecruiter, Glassdoor and company career pages | Paid: about $25 for 10,000 requests a month (200 a month free). Each result names its publisher. It returns what Google indexed, not each board's full catalog |
-| Larajobs RSS     | Laravel jobs                                                                                                      | Free feed at `larajobs.com/feed`                                                                                                                               |
-| Gmail job alerts | Whatever LinkedIn, Indeed and ZipRecruiter email                                                                  | A Gmail filter puts alerts under one label; Halibut reads that label, read-only                                                                                |
+| Source           | What it provides                                                                                                  | Notes                                                                                                                                                                      |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JSearch API      | Listings that Google for Jobs has indexed from LinkedIn, Indeed, ZipRecruiter, Glassdoor and company career pages | Paid: about $25 for 10,000 requests a month (200 a month free). Each result names its publisher. It returns what Google indexed, not each board's full catalog             |
+| Larajobs MCP     | Laravel jobs posted on Larajobs, and (behind a setting) the jobs it imports from other boards                     | Free, through Larajobs' MCP server at `larajobs.com/mcp`, signed in as each user with OAuth (linked on the Account page). About 30 calls an hour per user. No descriptions |
+| Gmail job alerts | Whatever LinkedIn, Indeed and ZipRecruiter email                                                                  | A Gmail filter puts alerts under one label; Halibut reads that label, read-only                                                                                            |
 
 **Ruled out**
 
@@ -288,6 +288,11 @@ however it is triggered.
   description. Those jobs start as stubs (`Job.description` is null) and need
   the description filled in before they can be ranked or evaluated (section
   11D).
+- Larajobs' `search_jobs` returns no description either, so Larajobs jobs are
+  stubs too. Fetching each job's page for it may count as scraping under
+  Larajobs' terms, so Halibut doesn't.
+- Larajobs' terms also shape what is stored: no raw payloads and no replica of
+  its catalog, only the mapped jobs. Test fixtures are invented.
 - Gmail's read-only permission covers the whole mailbox. Reading only the alert
   label is a rule in Halibut's code, not something Google enforces.
 - Alert emails are untrusted text. Haiku only extracts jobs from them into a
@@ -335,7 +340,8 @@ Each fetch does this for each source:
    keeps the original text in `Job.salaryRaw` and fills `salaryMin`,
    `salaryMax` and `salaryPeriod` as posted when it can be parsed. It also
    returns `annualMin` and `annualMax` (hourly × `config.salary.hoursPerYear`,
-   default 2,080) for the hard filter; they aren't stored. Monthly, weekly and
+   default 2,080), which ingestion stores in `Job.annualizedMin` and
+   `annualizedMax` for the hard filter and sorting. Monthly, weekly and
    daily pay is left unparsed, since `SalaryPeriod` holds only year and hour.
 9. **Apply hard filters.** Set `Job.passedHardFilters` and `Job.filterReasons`.
    Failing jobs are hidden, never deleted.
@@ -349,7 +355,7 @@ Each fetch does this for each source:
 | Source       | External ID                                                                                                    |
 | ------------ | -------------------------------------------------------------------------------------------------------------- |
 | JSearch      | The job ID in the result                                                                                       |
-| Larajobs RSS | The feed item's `guid`, or its link                                                                            |
+| Larajobs     | Larajobs' stable public job `id`                                                                               |
 | Alert emails | The board's own job ID from the link, after unwrapping tracking redirects; otherwise a hash of the cleaned URL |
 | Manual entry | A hash of the pasted URL                                                                                       |
 | Sheet import | A hash of company, position and date applied                                                                   |
@@ -372,10 +378,44 @@ updates the sighting instead of adding a duplicate.
 Starting the app does not fetch anything. A fetch on every startup would spend
 JSearch requests without being asked for.
 
-**No overlapping runs.** Before starting, check for an `IngestRun` with status
-`running`, and skip if there is one. A run that has been `running` for longer
-than a set limit (for example 15 minutes) counts as crashed and is ignored, so
-one crash cannot block fetching forever.
+**No overlapping runs.** Before starting a source, check for an `IngestRun` of
+that source with status `running`, and skip the source if there is one. The
+check and the new run's row share one serializable transaction, so two
+overlapping clicks can't both start it. A run that has been `running` for
+longer than `INGESTION_STALE_RUN_MINUTES` (default 15) counts as crashed and is
+ignored, so one crash cannot block fetching forever.
+
+**Matching a listing to a job.** A sighting already stored for the same source
+and external ID decides the job first, so a listing still matches after the
+board edits its title. Otherwise the fingerprint decides, and failing both, the
+listing becomes a new job.
+
+**Larajobs.** `LarajobsSource`
+(`src/features/ingestion/server/larajobs/larajobs.source.ts`) reads Larajobs'
+MCP server with the MCP SDK, signed in as the user.
+
+- **Linking.** The Account page's Link Larajobs button runs Larajobs' OAuth
+  flow, which returns to `/api/larajobs/callback`. The tokens are stored in
+  `SourceConnection`, encrypted with Better Auth's secret. A run without a
+  working link fails before any request, and the Search more button links to
+  the Account page.
+- **One paged search.** `search_jobs` accepts no origin filter, so each run
+  pages through it with `since`, `limit: 200` and `group_repeats: false`, then
+  follows `next_cursor`.
+- **`since`.** The first run looks back `LARAJOBS_FIRST_RUN_DAYS` (default 7).
+  Later runs use the last successful run's start minus 5 minutes, clamped to the
+  30 days `search_jobs` allows.
+- **Oldest first.** Results come oldest first, so the run reads every page. A
+  run that hits `LARAJOBS_MAX_CALLS` (default 15) fails instead of saving a
+  partial set, so `since` doesn't move past jobs it never read.
+- **Direct posts only, by default.** Only jobs posted on Larajobs itself are
+  kept, with "LaraJobs" as the publisher. With `LARAJOBS_INCLUDE_IMPORTED=true`,
+  imports from other boards are kept too when they have the `laravel-php`
+  skill and US remote eligibility (or are remote with a US location). Their
+  publisher is the other board's domain.
+- **Mapping.** The link is the application URL, or Larajobs' details page.
+  Salary text is kept only for USD per year or per hour. Contract beats full
+  time when a job lists both.
 
 ## 7. Matching
 
@@ -460,20 +500,24 @@ own.
 
 ![Halibut database tables](./halibut-schema.png)
 
-Ten Halibut tables, plus Better Auth's four (section 4). `Job` is the center.
+The diagram is drawn from `docs/halibut-schema.html`. When the schema changes,
+edit its table list and re-render it with the command at the top of that file.
 
-| Table            | Holds                                                                | Why it exists                                                                 |
-| ---------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `Company`        | One row per employer                                                 | So a company is stored once                                                   |
-| `Job`            | One row per posting                                                  | The center of the app                                                         |
-| `JobSighting`    | One row per place a job was found                                    | Deduplication across sources                                                  |
-| `Resume`         | One row per resume version                                           | Each is a tab; jobs are ranked against it                                     |
-| `Evaluation`     | The framework verdict for a job                                      | Saved so it is not paid for twice                                             |
-| `Framework`      | Your evaluation framework and salary thresholds, one row per version | Keeps them out of the public repo and versions them; the newest row is active |
-| `Application`    | The Applications 2026 sheet tab                                      | Tracking, and the export back to Sheets                                       |
-| `SearchArea`     | Home bases for the radius filter                                     | Pomona, Los Angeles, Redlands; editable                                       |
-| `IngestRun`      | A log line per fetch                                                 | Shows when a source broke and what each run found                             |
-| `ProcessedEmail` | Which alert emails are already handled                               | So no email is processed, or paid for, twice                                  |
+Eleven Halibut tables, plus Better Auth's four (section 4). `Job` is the center.
+
+| Table              | Holds                                                                | Why it exists                                                                          |
+| ------------------ | -------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `Company`          | One row per employer                                                 | So a company is stored once                                                            |
+| `Job`              | One row per posting                                                  | The center of the app                                                                  |
+| `JobSighting`      | One row per place a job was found                                    | Deduplication across sources                                                           |
+| `Resume`           | One row per resume version                                           | Each is a tab; jobs are ranked against it                                              |
+| `Evaluation`       | The framework verdict for a job                                      | Saved so it is not paid for twice                                                      |
+| `Framework`        | Your evaluation framework and salary thresholds, one row per version | Keeps them out of the public repo and versions them; the newest row is active          |
+| `Application`      | The Applications 2026 sheet tab                                      | Tracking, and the export back to Sheets                                                |
+| `SearchArea`       | Home bases for the radius filter                                     | Pomona, Los Angeles, Redlands; editable                                                |
+| `IngestRun`        | A log line per fetch                                                 | Shows when a source broke and what each run found                                      |
+| `ProcessedEmail`   | Which alert emails are already handled                               | So no email is processed, or paid for, twice                                           |
+| `SourceConnection` | A user's OAuth link to a job source (Larajobs), tokens encrypted     | Larajobs' OAuth gives no email or account ID, so Better Auth's `Account` can't hold it |
 
 Every Halibut table has a `userId` linking it to `User`. Apart from that link,
 `SearchArea` and `ProcessedEmail` have no relations to other tables on purpose.
@@ -496,16 +540,16 @@ local database and that ignored file, keep a backup (for example `pg_dump`).
   have only a creation time.
 - **Text "kind" columns** and where their allowed values are defined:
 
-| Column                                   | Enum in `src/lib/enums.ts` |
-| ---------------------------------------- | -------------------------- |
-| `Job.roleCategory`                       | `RoleCategory`             |
-| `Job.workMode`                           | `WorkMode`                 |
-| `Job.salaryPeriod`                       | `SalaryPeriod`             |
-| `Job.employmentType`                     | `EmploymentType`           |
-| `JobSighting.source`, `IngestRun.source` | `SourceKind`               |
-| `Evaluation.verdict`                     | `Verdict`                  |
-| `Application.status`                     | `ApplicationStatus`        |
-| `IngestRun.status`                       | `RunStatus`                |
+| Column                                                              | Enum in `src/lib/enums.ts` |
+| ------------------------------------------------------------------- | -------------------------- |
+| `Job.roleCategory`                                                  | `RoleCategory`             |
+| `Job.workMode`                                                      | `WorkMode`                 |
+| `Job.salaryPeriod`                                                  | `SalaryPeriod`             |
+| `Job.employmentType`                                                | `EmploymentType`           |
+| `JobSighting.source`, `IngestRun.source`, `SourceConnection.source` | `SourceKind`               |
+| `Evaluation.verdict`                                                | `Verdict`                  |
+| `Application.status`                                                | `ApplicationStatus`        |
+| `IngestRun.status`                                                  | `RunStatus`                |
 
 In `prisma/schema.prisma`, each of these columns ends with a
 `// <Enum> in enums.ts` comment, and any `@default` must be one of that enum's
@@ -748,16 +792,17 @@ Describes the repo after the pull request that adds this document (branch
 | Prisma                    | `prisma`, `@prisma/client` and `@prisma/adapter-pg` at 7.10.1, plus `pg` 8.23 and `dotenv`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Prisma client             | `src/server/db/prisma.ts` creates one client with the `PrismaPg` adapter and reuses it across hot reloads. It imports `server-only`, so client code can't import it. This is the client every server file should import                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Prisma config             | `prisma.config.ts` reads `DATABASE_URL`, sets the migrations folder, and runs `prisma/seed.ts` with `tsx` for `prisma db seed`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Schema                    | `prisma/schema.prisma` has the ten Halibut models and Better Auth's four. The client is generated to `generated/prisma` at the repo root, which is ignored by git, and imported as `@generated/prisma/client`                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Schema                    | `prisma/schema.prisma` has the eleven Halibut models and Better Auth's four. The client is generated to `generated/prisma` at the repo root, which is ignored by git, and imported as `@generated/prisma/client`                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Auth                      | `better-auth` 1.7.25 (pinned exactly, with `@better-auth/core`), configured in `src/server/auth.ts` (section 4) and served at `/api/auth/*`. Accounts come from `npm run user:create` (`scripts/user-create.ts` → `AccountService`). Failed sign-ins are throttled with `rate-limiter-flexible` 11.4.1 (pinned exactly; in-memory store)                                                                                                                                                                                                                                                                                |
+| Job sources               | `@modelcontextprotocol/sdk` reads Larajobs' MCP server (section 6). Its OAuth tokens live in `SourceConnection`, encrypted with Better Auth's secret                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Validation and evaluation | `src/lib/enums.ts` and `src/features/evaluation/schemas.ts`, using `zod`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Config                    | `src/server/config.ts` holds tunable values read from env vars with defaults; so far the password length limits and the sign-in throttle limits                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Config                    | `src/server/config.ts` holds tunable values read from env vars with defaults: the password length limits, the sign-in throttle limits, hours per year for hourly pay, the stale-run limit, and the Larajobs settings (`LARAJOBS_*`)                                                                                                                                                                                                                                                                                                                                                                                     |
 | Seed                      | `prisma/seed.ts` reads `.env` and calls `runSeed()` in `prisma/seeder.ts`: three search areas and the first framework version, for the account in `SEED_USER_EMAIL`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Integration tests         | `npm run test:integration` runs `tests/integration/*.integration.test.ts` with `vitest.integration.config.mts` against `halibut_test` (`DATABASE_URL_TEST`). The global setup refuses any database not named `*_test` and runs `prisma migrate deploy`; `truncateAll()` empties the tables before each test. CI runs them in an `integration` job with a pgvector service                                                                                                                                                                                                                                               |
 | Framework                 | `prompts/job-evaluation-framework.example.md` is committed. Your own `prompts/job-evaluation-framework.md` is ignored by git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Migrations                | `prisma/migrations/*_init/migration.sql` creates the `vector` extension, then every table. `npm run db:up`, `db:migrate`, `db:seed`, `db:reset` and `db:studio` wrap Docker Compose and the Prisma CLI                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Local database            | `docker-compose.yml` (Postgres 16 with pgvector) and `.env.example`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Docs                      | This document, the schema diagram, `docs/open-questions.md` and `docs/screen-spec.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Docs                      | This document, the schema diagram and its source (`halibut-schema.html`), `docs/open-questions.md` and `docs/screen-spec.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Agent instructions        | `AGENTS.md` (Next.js) and Prisma's agent skills in `.agents/`, `.claude/` and `.windsurf/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ### Not in the repo yet
@@ -766,7 +811,7 @@ Describes the repo after the pull request that adds this document (branch
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | The Vercel AI SDK (`ai`), its Anthropic provider, and `@ai-sdk/openai` for embeddings                   | The evaluation, email parsing and matching |
 | `concurrently` and a scheduler library                                                                  | Running the worker next to the app         |
-| A Gmail API client, an RSS parser, and PDF and DOCX text extraction                                     | Gmail alerts, Larajobs, resume uploads     |
+| A Gmail API client, and PDF and DOCX text extraction                                                    | Gmail alerts, resume uploads               |
 | A Google Cloud project with the Gmail and Geocoding APIs turned on, and a billing account for Geocoding | Gmail alerts and distances                 |
 
 ### The repo is public
@@ -885,8 +930,8 @@ it.
    needs an existing account.
 4. **Ingestion core and Larajobs.** Normalizers, fingerprints, the salary
    parser, title rules, the ingestion service with `IngestRun` logging and
-   sightings, the Larajobs RSS source, a plain job list and the Search more
-   button.
+   sightings, linking Larajobs and its MCP source, a plain job list and the
+   Search more button.
 5. **JSearch.** The JSearch source and the "last fetched" status.
 6. **Resumes and ranking.** The AI SDK layer, the vector module, job
    embeddings, text extraction, the upload modal, tabs and the ranked list.

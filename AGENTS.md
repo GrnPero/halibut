@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Halibut
 
-A personal job-search app that runs locally only. It pulls postings from JSearch, the Larajobs RSS feed and Gmail job-alert emails into one deduplicated pool, ranks the pool against each resume, evaluates opened jobs with Claude against the user's framework, and tracks applications. The design is in [`docs/design.md`](docs/design.md), the screens in [`docs/screen-spec.md`](docs/screen-spec.md), the backlog in [`docs/open-questions.md`](docs/open-questions.md), and the planned order in [`docs/ROADMAP.md`](docs/ROADMAP.md).
+A personal job-search app that runs locally only. It pulls postings from JSearch, Larajobs' MCP server and Gmail job-alert emails into one deduplicated pool, ranks the pool against each resume, evaluates opened jobs with Claude against the user's framework, and tracks applications. The design is in [`docs/design.md`](docs/design.md), the screens in [`docs/screen-spec.md`](docs/screen-spec.md), the backlog in [`docs/open-questions.md`](docs/open-questions.md), and the planned order in [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 **Items tagged with a story, like "(sc-169)", don't exist yet.** That story builds them. Until it lands, don't run, import or create them; follow the rule they describe. The story that builds an item removes its tag in the same PR.
 
@@ -61,7 +61,7 @@ npm run format                # Prettier; format:check only lists unformatted fi
 npx shadcn@latest add <name>  # add a shadcn/ui component to src/components/ui (the dev runs it)
 ```
 
-Tailwind loads through the `@tailwindcss/turbopack` loader in `next.config.ts`; there is no PostCSS config, and shadcn doesn't need one. The Turbopack build cache is off (`turbopackFileSystemCacheForBuild: false`) because it sometimes served stale CSS from that loader. Dark mode follows the OS (`prefers-color-scheme`), not a `.dark` class.
+Tailwind loads through the `@tailwindcss/turbopack` loader in `next.config.ts`; there is no PostCSS config, and shadcn doesn't need one. Turbopack's filesystem caches are off for both build and dev (`turbopackFileSystemCacheForBuild` and `turbopackFileSystemCacheForDev: false`) because they sometimes served stale CSS from that loader. If styles still look stale, stop `npm run dev`, delete `.next` and restart. Dark mode follows the OS (`prefers-color-scheme`), not a `.dark` class.
 
 If another Postgres already holds port 5432, Prisma connects to it and fails with errors like `type "vector" does not exist`. Stop that server first; the README has the details.
 
@@ -69,7 +69,7 @@ If another Postgres already holds port 5432, Prisma connects to it and fails wit
 
 - **Never commit `.env`, resumes, the applications CSV or `prompts/job-evaluation-framework.md`.** The repo is public. Run `git diff --cached --name-only` before every commit. No real personal data in fixtures or anywhere in the repo: no resumes, no sheet rows, no salary thresholds.
 - **No magic numbers or strings.** Tunable values go in `src/server/config.ts`, read from env vars with a default. User-facing text goes in `src/lib/messages.ts`. Tests import the same constants instead of repeating literals.
-- **Changing `BETTER_AUTH_SECRET` breaks stored Google tokens.** Better Auth encrypts them with it, so every user would have to link Google again. Keep the secret once anyone has linked Gmail.
+- **Changing `BETTER_AUTH_SECRET` breaks stored Google and Larajobs tokens.** Better Auth encrypts Google's with it, and `SourceConnection` encrypts Larajobs' with it, so every user would have to link both again. Keep the secret once anyone has linked Gmail or Larajobs.
 - **The user comes from Laravel.** When they bring up a Laravel feature (config, validation, middleware, queues, scheduling, Eloquent, global scopes, lang files, Pest/PHPUnit, …), name the equivalent here, or say plainly that none exists and what the closest option is.
 
 ## Architecture

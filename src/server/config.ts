@@ -23,6 +23,26 @@ function positiveIntFromEnv(name: string, fallback: number): number {
   return value;
 }
 
+/**
+ * Reads a true/false flag from an env var, or returns the default when unset.
+ *
+ * @param name - The env var to read.
+ * @param fallback - The value when the env var is unset or empty.
+ * @returns The flag.
+ * @throws If the env var is set to anything but true or false.
+ */
+function booleanFromEnv(name: string, fallback: boolean): boolean {
+  const raw = process.env[name]?.trim().toLowerCase();
+
+  if (!raw) return fallback;
+
+  if (raw === "true") return true;
+
+  if (raw === "false") return false;
+
+  throw new Error(`${name} must be true or false, got "${raw}"`);
+}
+
 // NIST SP 800-63B-4's minimum when a password is the only factor.
 const passwordMinLength = positiveIntFromEnv("PASSWORD_MIN_LENGTH", 15);
 // Better Auth's default maximum.
@@ -50,15 +70,64 @@ const loginThrottle = {
 // Paid hours in a year (40 × 52), used to put hourly pay on an annual scale.
 const salaryHoursPerYear = positiveIntFromEnv("SALARY_HOURS_PER_YEAR", 2080);
 
+// A fetch still "running" after this long counts as crashed, so it can't block fetching forever.
+const ingestionStaleRunMinutes = positiveIntFromEnv(
+  "INGESTION_STALE_RUN_MINUTES",
+  15,
+);
+
 // The address the app is served at. Better Auth reads the same variable.
 const appOrigin = originFromEnv("BETTER_AUTH_URL", "http://localhost:3000");
+
+// Larajobs' MCP server, and where its OAuth sends the user back.
+const larajobs = {
+  mcpUrl: urlFromEnv("LARAJOBS_MCP_URL", "https://larajobs.com/mcp"),
+  // Only used if the server stops advertising its scopes.
+  scope: process.env.LARAJOBS_SCOPE?.trim() || "mcp:use",
+  callbackUrl: `${appOrigin}/api/larajobs/callback`,
+  // search_jobs' maximum page size.
+  pageLimit: positiveIntFromEnv("LARAJOBS_PAGE_LIMIT", 200),
+  // Calls per run; 15 pages of 200 cover more than the 30 days search_jobs allows.
+  maxCalls: positiveIntFromEnv("LARAJOBS_MAX_CALLS", 15),
+  // The first run looks back this far; direct posts are assumed recent.
+  firstRunDays: positiveIntFromEnv("LARAJOBS_FIRST_RUN_DAYS", 7),
+  // Larajobs' docs: rewind `since` by 5 minutes and dedupe by ID.
+  sinceOverlapMinutes: positiveIntFromEnv("LARAJOBS_SINCE_OVERLAP_MINUTES", 5),
+  // search_jobs rejects a `since` older than this.
+  maxSinceDays: positiveIntFromEnv("LARAJOBS_MAX_SINCE_DAYS", 30),
+  // Off: only jobs posted on Larajobs itself. On: also imports from other boards that match below.
+  includeImported: booleanFromEnv("LARAJOBS_INCLUDE_IMPORTED", false),
+  imported: {
+    country: process.env.LARAJOBS_IMPORTED_COUNTRY?.trim() || "US",
+    skill: process.env.LARAJOBS_IMPORTED_SKILL?.trim() || "laravel-php",
+  },
+};
 
 /** Every tunable value in the app, grouped by area. */
 export const config = {
   app: { origin: appOrigin },
   auth: { passwordMinLength, passwordMaxLength, loginThrottle },
   salary: { hoursPerYear: salaryHoursPerYear },
+  ingestion: { staleRunMinutes: ingestionStaleRunMinutes },
+  larajobs,
 } as const;
+
+/**
+ * Reads a URL from an env var, keeping it whole.
+ *
+ * @param name - The env var to read.
+ * @param fallback - The URL when the env var is unset or empty.
+ * @returns The URL as given.
+ * @throws If the env var is set but isn't a URL.
+ */
+function urlFromEnv(name: string, fallback: string): string {
+  const raw = process.env[name]?.trim() || fallback;
+
+  if (!URL.canParse(raw))
+    throw new Error(`${name} must be a URL, got "${raw}"`);
+
+  return raw;
+}
 
 /**
  * Reads a URL from an env var and keeps only its origin
