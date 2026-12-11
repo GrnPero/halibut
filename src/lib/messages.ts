@@ -17,12 +17,7 @@ export const messages = {
     signOut: "Sign out",
   },
   pages: {
-    jobs: {
-      title: "Jobs",
-      // Temporary debug list; sc-181 removes it.
-      searchAreasHeading: "Your search areas",
-      noSearchAreas: "No search areas yet.",
-    },
+    jobs: { title: "Jobs" },
     applications: { title: "Applications" },
     account: { title: "Account" },
     login: { title: "Sign in" },
@@ -68,9 +63,27 @@ export const messages = {
       SIGN_IN_FAILED: "Couldn't sign in. Try again.",
     },
   },
+  jobs: {
+    // Dates are shown in this locale.
+    locale: "en-US",
+    empty: "No jobs yet. Click Search more to fetch some.",
+    loading: "Loading jobs…",
+    // Keyed by WorkMode; "unknown" shows nothing.
+    workModes: { remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },
+    posted: (date: string) => `Posted ${date}`,
+  },
   ingestion: {
     // Stored on a failed IngestRun when the source threw something that isn't an Error.
     unknownError: "The source failed with an unknown error.",
+    searchMore: {
+      button: "Search more",
+      searching: "Searching…",
+      summary: (inserted: number, duplicates: number) =>
+        `${inserted} new, ${duplicates} already found.`,
+      notLinked: "Link Larajobs on the Account page",
+      failed: "Couldn't search every source. Try again.",
+      alreadyRunning: "A search is already running.",
+    },
   },
   // npm run user:create. Too short, too long, invalid email and email taken
   // reuse Better Auth's own texts (BASE_ERROR_CODES).
