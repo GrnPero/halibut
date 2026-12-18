@@ -1,6 +1,6 @@
 # Halibut roadmap
 
-As of 2026-12-09. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same story list. This file is the summary and the planned order.
+As of 2026-12-10. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same story list. This file is the summary and the planned order.
 
 ## Stories
 
@@ -39,10 +39,12 @@ Pick up the first open story, top to bottom. Each story is one branch and one PR
 - [x] sc-178: normalizers + fingerprint (PR #16)
 - [x] sc-179: salary parser (PR #17)
 - [x] sc-180: role-category rules (PR #18)
-- [ ] sc-181: fetch Larajobs jobs and list them with Search more
+- [x] sc-181: fetch Larajobs jobs and list them with Search more (PR #20)
+  - P0: Turbopack dev cache off
   - P1: IngestionService (run log, overlap guard, dedupe, sightings)
-  - P2: Larajobs RSS source
-  - P3: plain job list + Search more
+  - P2: link Larajobs (OAuth, `SourceConnection`, Account page)
+  - P3: Larajobs MCP source
+  - P4: plain job list + Search more
 
 ### 5. JSearch
 

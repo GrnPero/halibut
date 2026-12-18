@@ -2,46 +2,48 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
-import { listSearchAreas } from "@/features/search-areas/server/queries";
+import { SearchMoreButton } from "@/features/ingestion/components/search-more-button";
+import { JobListSkeleton } from "@/features/jobs/components/job-list-skeleton";
+import { JobRow } from "@/features/jobs/components/job-row";
+import { listJobs } from "@/features/jobs/server/queries";
 import { messages } from "@/lib/messages";
 import { getDb } from "@/server/db/session-db";
+
+import { searchMore } from "./actions";
 
 export const metadata: Metadata = { title: messages.pages.jobs.title };
 
 /**
- * The Jobs page, the home page. A placeholder until the job feed lands.
+ * The Jobs page, the home page: the user's job pool, newest first, and the
+ * Search more button that fills it.
  *
  * @returns The Jobs page.
  */
 export default function JobsPage() {
   return (
     <>
-      <PageHeader title={messages.pages.jobs.title} />
-      <Suspense>
-        <SearchAreasDebug />
+      <PageHeader
+        title={messages.pages.jobs.title}
+        actions={<SearchMoreButton action={searchMore} />}
+      />
+      <Suspense fallback={<JobListSkeleton />}>
+        <JobList />
       </Suspense>
     </>
   );
 }
 
-// Temporary: shows the scoped client working. sc-181 removes it.
-async function SearchAreasDebug() {
-  const areas = await listSearchAreas(await getDb());
+async function JobList() {
+  const jobs = await listJobs(await getDb());
+
+  if (jobs.length === 0)
+    return <p className="py-4 text-muted-foreground">{messages.jobs.empty}</p>;
 
   return (
-    <section>
-      <h2 className="font-medium">{messages.pages.jobs.searchAreasHeading}</h2>
-      {areas.length === 0 ? (
-        <p className="text-muted-foreground">
-          {messages.pages.jobs.noSearchAreas}
-        </p>
-      ) : (
-        <ul className="list-disc pl-6">
-          {areas.map((area) => (
-            <li key={area.id}>{area.label}</li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <ul className="divide-y">
+      {jobs.map((job) => (
+        <JobRow key={job.id} job={job} />
+      ))}
+    </ul>
   );
 }

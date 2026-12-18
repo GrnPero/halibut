@@ -11,8 +11,9 @@ import { authDatabase } from "@/server/db/auth-adapter";
  * OAuth tokens encrypted at rest.
  *
  * Better Auth reads `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` from the
- * environment itself. The secret also encrypts stored Google tokens, so
- * changing it means every user links Google again.
+ * environment itself. The secret also encrypts stored Google tokens, and
+ * Larajobs tokens through `larajobsOAuthFor`, so changing it means every user
+ * links both again.
  */
 export const auth = betterAuth({
   database: authDatabase,

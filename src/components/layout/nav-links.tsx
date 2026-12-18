@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { ACCOUNT_PATH } from "@/features/ingestion/larajobs-link";
 import { messages } from "@/lib/messages";
 import { cn } from "@/lib/utils";
 
@@ -14,6 +15,7 @@ const JOBS_DETAIL_PREFIX = "/jobs";
 const NAV_LINKS = [
   { href: HOME, label: messages.nav.jobs },
   { href: "/applications", label: messages.nav.applications },
+  { href: ACCOUNT_PATH, label: messages.nav.account },
 ] as const;
 
 /**
@@ -39,7 +41,7 @@ function isUnder(pathname: string, prefix: string): boolean {
 /**
  * The nav's page links, with the current page highlighted.
  *
- * @returns The Jobs and Applications links.
+ * @returns The Jobs, Applications and Account links.
  */
 export function NavLinks() {
   const pathname = usePathname();

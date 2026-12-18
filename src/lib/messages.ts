@@ -12,18 +12,39 @@ export const messages = {
   nav: {
     jobs: "Jobs",
     applications: "Applications",
+    account: "Account",
     uploadResume: "Upload Resume",
     signOut: "Sign out",
   },
   pages: {
-    jobs: {
-      title: "Jobs",
-      // Temporary debug list; sc-181 removes it.
-      searchAreasHeading: "Your search areas",
-      noSearchAreas: "No search areas yet.",
-    },
+    jobs: { title: "Jobs" },
     applications: { title: "Applications" },
+    account: { title: "Account" },
     login: { title: "Sign in" },
+  },
+  larajobs: {
+    // Stored as the publisher of jobs posted on Larajobs itself.
+    publisher: "LaraJobs",
+    heading: "Larajobs",
+    description:
+      "Halibut reads Larajobs listings through its MCP server, signed in as you.",
+    linked: "Linked.",
+    notLinked: "Not linked.",
+    // Stored on a failed IngestRun when Search more runs without a working link.
+    notLinkedError: "Larajobs isn't linked. Link it on the Account page.",
+    link: "Link Larajobs",
+    relink: "Link again",
+    linking: "Opening Larajobs…",
+    // The authorize URL couldn't be built (Larajobs down, registration refused).
+    startFailed: "Couldn't reach Larajobs. Try again.",
+    // Shown on the Account page after the callback, keyed by LarajobsLinkResult.
+    results: {
+      linked: "Larajobs is linked.",
+      denied: "Linking Larajobs was cancelled.",
+      state_mismatch:
+        "That link attempt expired or didn't start here. Try again.",
+      failed: "Couldn't finish linking Larajobs. Try again.",
+    },
   },
   login: {
     heading: "Sign in to Halibut",
@@ -40,6 +61,28 @@ export const messages = {
       TOO_MANY_ATTEMPTS: "Too many sign-in attempts. Try again later.",
       // The password was never checked (refused origin, server down).
       SIGN_IN_FAILED: "Couldn't sign in. Try again.",
+    },
+  },
+  jobs: {
+    // Dates are shown in this locale.
+    locale: "en-US",
+    empty: "No jobs yet. Click Search more to fetch some.",
+    loading: "Loading jobs…",
+    // Keyed by WorkMode; "unknown" shows nothing.
+    workModes: { remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },
+    posted: (date: string) => `Posted ${date}`,
+  },
+  ingestion: {
+    // Stored on a failed IngestRun when the source threw something that isn't an Error.
+    unknownError: "The source failed with an unknown error.",
+    searchMore: {
+      button: "Search more",
+      searching: "Searching…",
+      summary: (inserted: number, duplicates: number) =>
+        `${inserted} new, ${duplicates} already found.`,
+      notLinked: "Link Larajobs on the Account page",
+      failed: "Couldn't search every source. Try again.",
+      alreadyRunning: "A search is already running.",
     },
   },
   // npm run user:create. Too short, too long, invalid email and email taken
