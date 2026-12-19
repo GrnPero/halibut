@@ -389,18 +389,27 @@ describe("JSearchSource requests", () => {
     await expect(run).rejects.not.toThrow(TEST_KEY);
   });
 
-  test("a body that isn't a search response throws", async () => {
-    const fetchFn = vi.fn(
-      async () => new Response(JSON.stringify({ oops: true }), { status: 200 }),
-    );
+  test.each([
+    ["a body that isn't a search response", JSON.stringify({ oops: true })],
+    ["a body that isn't JSON", "<html>Bad gateway</html>"],
+  ])(
+    "%s logs the details and throws the plain message",
+    async (_label, body) => {
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await expect(
-      new JSearchSource(
-        fetchFn,
-        async () => NO_INPUTS,
-        () => NOW,
-        SETTINGS,
-      ).fetch({ since: null }),
-    ).rejects.toThrow();
-  });
+      const fetchFn = vi.fn<typeof fetch>(
+        async () => new Response(body, { status: 200 }),
+      );
+
+      const run = sourceWith(fetchFn).fetch({ since: null });
+
+      await expect(run).rejects.toThrow(messages.jsearch.requestFailed);
+      expect(log).toHaveBeenCalledWith(
+        messages.jsearch.unexpectedBodyLog,
+        expect.anything(),
+      );
+
+      log.mockRestore();
+    },
+  );
 });

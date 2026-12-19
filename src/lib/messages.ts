@@ -56,6 +56,8 @@ export const messages = {
     requestFailed: "JSearch couldn't be reached. Try again later.",
     // Server log line for a failed request.
     requestFailedLog: (status: number) => `JSearch returned HTTP ${status}.`,
+    // Server log line for a 200 whose body isn't a search response.
+    unexpectedBodyLog: "JSearch returned a response Halibut couldn't read.",
   },
   login: {
     heading: "Sign in to Halibut",

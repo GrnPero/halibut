@@ -180,9 +180,18 @@ export class JSearchSource implements JobSource {
       );
     }
 
-    const body = JSearchResponse.parse(await response.json());
+    // A bad body's Zod or JSON error would reach the UI, so log it instead.
+    const body = JSearchResponse.safeParse(
+      await response.json().catch(() => null),
+    );
 
-    return body.data.flatMap((raw) => {
+    if (!body.success) {
+      console.error(messages.jsearch.unexpectedBodyLog, body.error);
+
+      throw new Error(messages.jsearch.requestFailed);
+    }
+
+    return body.data.data.flatMap((raw) => {
       const parsed = JSearchJob.safeParse(raw);
 
       return parsed.success ? [parsed.data] : [];
