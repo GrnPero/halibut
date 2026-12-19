@@ -44,7 +44,7 @@ Each feature gets its own folder in `src/features/<feature>`. `src/app` holds on
 - Node 22.22.2 or later 22.x, Node 24.15 or later 24.x, or Node 26+ (`.nvmrc` pins 22)
 - Docker (for Postgres with pgvector)
 - A Larajobs account, linked from the app's Account page
-- API keys, as features land: Anthropic (evaluation), OpenAI (embeddings), JSearch (paid job search), and a Google Cloud project for Gmail and geocoding. `.env.example` lists them.
+- API keys, as features land: Anthropic (evaluation), OpenAI (embeddings), JSearch (paid job search, through OpenWeb Ninja: activate the free plan on JSearch's page first), and a Google Cloud project for Gmail and geocoding. `.env.example` lists them.
 
 ## Run locally
 

@@ -1,3 +1,5 @@
+import type { IngestRun } from "@generated/prisma/client";
+
 /** What the Link Larajobs button shows after a failed start. */
 export type LinkLarajobsState = { error: string | null };
 
@@ -22,3 +24,9 @@ export type SearchMoreAction = (
 export type LinkLarajobsAction = (
   previous: LinkLarajobsState,
 ) => Promise<LinkLarajobsState>;
+
+/** A source's newest finished run, as the "Last fetched" line shows it. */
+export type LatestRun = Pick<
+  IngestRun,
+  "source" | "status" | "finishedAt" | "inserted" | "error"
+>;

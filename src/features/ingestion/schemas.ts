@@ -15,6 +15,9 @@ export const NormalizedListing = z.object({
   postedAt: z.date().nullable(),
   url: z.url().nullable(),
   description: z.string().nullable(),
+  // Coordinates when the source gives them; otherwise geocoded later.
+  latitude: z.number().min(-90).max(90).nullable(),
+  longitude: z.number().min(-180).max(180).nullable(),
   // The source's own ID for the listing; with the source, it identifies a sighting.
   externalId: z.string().trim().min(1),
   // The board the listing came from, e.g. "LinkedIn", as the source reports it.
@@ -81,4 +84,47 @@ export type LarajobsJob = z.infer<typeof LarajobsJob>;
 export const LarajobsSearchPage = z.object({
   jobs: z.array(z.unknown()),
   next_cursor: z.string().min(1).nullable().optional(),
+});
+
+/** An optional JSearch field; a wrong type reads as missing instead of dropping the job. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  schema.nullish().catch(null);
+
+/**
+ * One job from JSearch's /search, with only the fields Halibut uses. A job
+ * without an ID, title or employer is skipped.
+ */
+export const JSearchJob = z.object({
+  job_id: z.string().trim().min(1),
+  job_title: z.string().trim().min(1),
+  employer_name: z.string().trim().min(1),
+  // The board it was found on, e.g. "LinkedIn".
+  job_publisher: optional(z.string()),
+  job_apply_link: optional(z.string()),
+  job_description: optional(z.string()),
+  job_is_remote: optional(z.boolean()),
+  job_location: optional(z.string()),
+  job_city: optional(z.string()),
+  job_state: optional(z.string()),
+  job_latitude: optional(z.number()),
+  job_longitude: optional(z.number()),
+  job_posted_at_datetime_utc: optional(z.string()),
+  // Display text, e.g. "Full-time"; the codes are in job_employment_types.
+  job_employment_type: optional(z.string()),
+  // FULLTIME, CONTRACTOR, PARTTIME, INTERN.
+  job_employment_types: optional(z.array(z.string())),
+  job_min_salary: optional(z.number()),
+  job_max_salary: optional(z.number()),
+  // /search doesn't send it today; read in case it comes back.
+  job_salary_currency: optional(z.string()),
+  // YEAR, HOUR, MONTH, ...
+  job_salary_period: optional(z.string()),
+});
+
+/** A job that passed `JSearchJob`. */
+export type JSearchJob = z.infer<typeof JSearchJob>;
+
+/** One /search response; each job is parsed on its own so a bad one is skipped. */
+export const JSearchResponse = z.object({
+  data: z.array(z.unknown()),
 });

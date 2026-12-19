@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
+import { FetchStatus } from "@/features/ingestion/components/fetch-status";
 import { SearchMoreButton } from "@/features/ingestion/components/search-more-button";
+import { latestRunsBySource } from "@/features/ingestion/server/queries";
 import { JobListSkeleton } from "@/features/jobs/components/job-list-skeleton";
 import { JobRow } from "@/features/jobs/components/job-row";
 import { listJobs } from "@/features/jobs/server/queries";
@@ -15,7 +17,7 @@ export const metadata: Metadata = { title: messages.pages.jobs.title };
 
 /**
  * The Jobs page, the home page: the user's job pool, newest first, and the
- * Search more button that fills it.
+ * Search more button that fills it, with when each source last fetched.
  *
  * @returns The Jobs page.
  */
@@ -24,13 +26,26 @@ export default function JobsPage() {
     <>
       <PageHeader
         title={messages.pages.jobs.title}
-        actions={<SearchMoreButton action={searchMore} />}
+        actions={
+          <>
+            <Suspense fallback={null}>
+              <LastFetched />
+            </Suspense>
+            <SearchMoreButton action={searchMore} />
+          </>
+        }
       />
       <Suspense fallback={<JobListSkeleton />}>
         <JobList />
       </Suspense>
     </>
   );
+}
+
+async function LastFetched() {
+  const runs = await latestRunsBySource(await getDb());
+
+  return <FetchStatus runs={runs} now={new Date()} />;
 }
 
 async function JobList() {

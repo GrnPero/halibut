@@ -12,7 +12,8 @@ import type {
   FetchContext,
   JobSource,
 } from "@/features/ingestion/server/types";
-import type { EmploymentType, WorkMode } from "@/lib/enums";
+import { salaryText } from "@/features/ingestion/server/salary-text";
+import type { EmploymentType, SalaryPeriod, WorkMode } from "@/lib/enums";
 import { messages } from "@/lib/messages";
 
 const MINUTE_MS = 60_000;
@@ -24,7 +25,11 @@ const SEARCH_TOOL = "search_jobs";
 const REMOTE_ELIGIBILITY = "remote_eligibility";
 const WORKPLACE = "workplace";
 const USD = "USD";
-const SALARY_UNITS: Record<string, string> = { year: "year", hour: "hour" };
+
+const SALARY_PERIODS: Record<string, SalaryPeriod> = {
+  year: "year",
+  hour: "hour",
+};
 
 /** Larajobs workplace values, most specific to Halibut first. */
 const WORK_MODES: [string, WorkMode][] = [
@@ -186,10 +191,12 @@ function toListing(job: LarajobsJob): NormalizedListing {
     employmentType:
       EMPLOYMENT_TYPES.find(([value]) => job.employment.includes(value))?.[1] ??
       "unknown",
-    salaryRaw: salaryText(job.salary),
+    salaryRaw: larajobsSalaryText(job.salary),
     postedAt: job.posted_on ? new Date(`${job.posted_on}T00:00:00.000Z`) : null,
     url: job.application_url ?? job.details_url,
     description: null,
+    latitude: null,
+    longitude: null,
     externalId: job.id,
     publisher:
       job.origin === "direct" ? messages.larajobs.publisher : job.source,
@@ -211,30 +218,13 @@ function workModeOf(job: LarajobsJob): WorkMode {
   return "unknown";
 }
 
-// Text parseSalary reads ("$150,000 - $170,000 / year"); other currencies and periods stay unknown.
-function salaryText(salary: LarajobsJob["salary"]): string | null {
-  const unit = salary?.period ? SALARY_UNITS[salary.period] : undefined;
+// Only USD per year or per hour; other currencies and periods stay unknown.
+function larajobsSalaryText(salary: LarajobsJob["salary"]): string | null {
+  const period = salary?.period ? SALARY_PERIODS[salary.period] : undefined;
 
-  if (!salary || salary.currency !== USD || !unit) return null;
+  if (!salary || salary.currency !== USD || !period) return null;
 
-  const min = dollars(salary.min);
-  const max = dollars(salary.max);
-
-  if (min && max) return `${min} - ${max} / ${unit}`;
-
-  if (min) return `From ${min} / ${unit}`;
-
-  if (max) return `Up to ${max} / ${unit}`;
-
-  return null;
-}
-
-function dollars(amount: string | null): string | null {
-  const value = Number(amount);
-
-  if (amount === null || !Number.isFinite(value) || value <= 0) return null;
-
-  return `$${value.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return salaryText(salary.min, salary.max, period);
 }
 
 // search_jobs takes UTC with microseconds: YYYY-MM-DDTHH:mm:ss.ffffffZ.

@@ -1,0 +1,107 @@
+// Halibut: the ingestion feature's queries against the test database.
+
+import type { User } from "@generated/prisma/client";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { latestRunsBySource } from "@/features/ingestion/server/queries";
+import { RunStatus, type SourceKind } from "@/lib/enums";
+import { scopeToUser } from "@/server/db/scope/scoped-client";
+import { createTestUser, testPrisma } from "@tests/helpers/db";
+
+const START = new Date("2026-12-10T12:00:00Z");
+const MINUTE_MS = 60_000;
+
+let user: User;
+
+beforeEach(async () => {
+  user = await createTestUser();
+});
+
+const minutesAfterStart = (minutes: number) =>
+  new Date(START.getTime() + minutes * MINUTE_MS);
+
+// One finished (or running) run, written straight to the table.
+async function run(
+  owner: User,
+  source: SourceKind,
+  status: RunStatus,
+  minutes: number,
+  extra: { inserted?: number; error?: string | null } = {},
+) {
+  return testPrisma.ingestRun.create({
+    data: {
+      userId: owner.id,
+      source,
+      status,
+      startedAt: minutesAfterStart(minutes),
+      finishedAt:
+        status === RunStatus.enum.running
+          ? null
+          : minutesAfterStart(minutes + 1),
+      inserted: extra.inserted ?? 0,
+      error: extra.error ?? null,
+    },
+  });
+}
+
+describe("latestRunsBySource", () => {
+  it("returns nothing before any run", async () => {
+    expect(await latestRunsBySource(scopeToUser(testPrisma, user.id))).toEqual(
+      [],
+    );
+  });
+
+  it("returns the newest finished run of each source, one row each", async () => {
+    await run(user, "larajobs", RunStatus.enum.succeeded, 0, { inserted: 9 });
+    await run(user, "larajobs", RunStatus.enum.succeeded, 10, { inserted: 3 });
+    await run(user, "jsearch", RunStatus.enum.succeeded, 0, { inserted: 5 });
+    await run(user, "jsearch", RunStatus.enum.failed, 10, { error: "down" });
+
+    const rows = await latestRunsBySource(scopeToUser(testPrisma, user.id));
+
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        {
+          source: "larajobs",
+          status: RunStatus.enum.succeeded,
+          finishedAt: minutesAfterStart(11),
+          inserted: 3,
+          error: null,
+        },
+        {
+          source: "jsearch",
+          status: RunStatus.enum.failed,
+          finishedAt: minutesAfterStart(11),
+          inserted: 0,
+          error: "down",
+        },
+      ]),
+    );
+  });
+
+  it("skips a run still marked running", async () => {
+    await run(user, "jsearch", RunStatus.enum.succeeded, 0, { inserted: 5 });
+    await run(user, "jsearch", RunStatus.enum.running, 10);
+
+    const rows = await latestRunsBySource(scopeToUser(testPrisma, user.id));
+
+    expect(rows).toMatchObject([
+      { source: "jsearch", status: RunStatus.enum.succeeded, inserted: 5 },
+    ]);
+  });
+
+  it("returns only this user's runs", async () => {
+    const other = await createTestUser();
+
+    await run(user, "jsearch", RunStatus.enum.succeeded, 0, { inserted: 1 });
+    await run(other, "jsearch", RunStatus.enum.failed, 10, { error: "theirs" });
+    await run(other, "larajobs", RunStatus.enum.succeeded, 10);
+
+    const rows = await latestRunsBySource(scopeToUser(testPrisma, user.id));
+
+    expect(rows).toMatchObject([
+      { source: "jsearch", status: RunStatus.enum.succeeded, inserted: 1 },
+    ]);
+  });
+});

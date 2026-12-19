@@ -46,6 +46,19 @@ export const messages = {
       failed: "Couldn't finish linking Larajobs. Try again.",
     },
   },
+  jsearch: {
+    // Stored on failed IngestRuns and shown to users, so no setup details.
+    // JSEARCH_API_KEY isn't set.
+    missingKey: "JSearch isn't set up yet.",
+    // HTTP 429: the plan's requests are used up or it's being rate limited.
+    quotaReached: "JSearch's searches are used up for now. Try again later.",
+    // Any other error status; the status itself goes to the server log.
+    requestFailed: "JSearch couldn't be reached. Try again later.",
+    // Server log line for a failed request.
+    requestFailedLog: (status: number) => `JSearch returned HTTP ${status}.`,
+    // Server log line for a 200 whose body isn't a search response.
+    unexpectedBodyLog: "JSearch returned a response Halibut couldn't read.",
+  },
   login: {
     heading: "Sign in to Halibut",
     description: "Enter your email and password.",
@@ -72,9 +85,30 @@ export const messages = {
     workModes: { remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },
     posted: (date: string) => `Posted ${date}`,
   },
+  time: {
+    // relativeTime() under a minute.
+    justNow: "just now",
+  },
   ingestion: {
     // Stored on a failed IngestRun when the source threw something that isn't an Error.
     unknownError: "The source failed with an unknown error.",
+    // Display names, keyed by SourceKind; the status line lists sources in this order.
+    sources: {
+      larajobs: "Larajobs",
+      jsearch: "JSearch",
+      email_alert: "Gmail alerts",
+      manual: "Added by hand",
+      sheet_import: "Sheet import",
+    },
+    // The line beside Search more: "Last fetched 2h ago · Larajobs ✓ 3 new · JSearch ✗ failed".
+    lastFetched: {
+      never: "Never fetched",
+      when: (ago: string) => `Last fetched ${ago}`,
+      separator: " · ",
+      succeeded: (inserted: number) => `✓ ${inserted} new`,
+      failed: "✗ failed",
+      notLinked: "not linked",
+    },
     searchMore: {
       button: "Search more",
       searching: "Searching…",
