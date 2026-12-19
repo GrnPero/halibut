@@ -109,10 +109,13 @@ export const JSearchJob = z.object({
   job_latitude: optional(z.number()),
   job_longitude: optional(z.number()),
   job_posted_at_datetime_utc: optional(z.string()),
-  // FULLTIME, CONTRACTOR, PARTTIME, INTERN.
+  // Display text, e.g. "Full-time"; the codes are in job_employment_types.
   job_employment_type: optional(z.string()),
+  // FULLTIME, CONTRACTOR, PARTTIME, INTERN.
+  job_employment_types: optional(z.array(z.string())),
   job_min_salary: optional(z.number()),
   job_max_salary: optional(z.number()),
+  // /search doesn't send it today; read in case it comes back.
   job_salary_currency: optional(z.string()),
   // YEAR, HOUR, MONTH, ...
   job_salary_period: optional(z.string()),

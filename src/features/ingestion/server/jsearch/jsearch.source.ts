@@ -33,12 +33,12 @@ const DATE_POSTED_WINDOWS: [number, string][] = [
 
 const DATE_POSTED_ALL = "all";
 
-/** JSearch employment values Halibut knows. */
-const EMPLOYMENT_TYPES: Record<string, EmploymentType> = {
-  FULLTIME: "w2_full_time",
-  CONTRACTOR: "contract",
-  PARTTIME: "part_time",
-};
+/** JSearch employment codes; contract wins over full-time, as for Larajobs. */
+const EMPLOYMENT_TYPES: [string, EmploymentType][] = [
+  ["CONTRACTOR", "contract"],
+  ["FULLTIME", "w2_full_time"],
+  ["PARTTIME", "part_time"],
+];
 
 /** JSearch salary periods Halibut can annualize. */
 const SALARY_PERIODS: Record<string, SalaryPeriod> = {
@@ -205,9 +205,7 @@ function toListing(job: JSearchJob): NormalizedListing {
     company: job.employer_name,
     locationRaw: locationOf(job),
     workMode: job.job_is_remote ? "remote" : "unknown",
-    employmentType:
-      EMPLOYMENT_TYPES[job.job_employment_type?.toUpperCase() ?? ""] ??
-      "unknown",
+    employmentType: employmentTypeOf(job),
     salaryRaw: jsearchSalaryText(job),
     postedAt: dateOrNull(job.job_posted_at_datetime_utc),
     // A broken link drops only the link, not the job.
@@ -223,6 +221,17 @@ function toListing(job: JSearchJob): NormalizedListing {
   };
 }
 
+// The codes, or the display text as a code ("Full-time" → FULLTIME).
+function employmentTypeOf(job: JSearchJob): EmploymentType {
+  const codes = job.job_employment_types?.length
+    ? job.job_employment_types.map((code) => code.toUpperCase())
+    : [(job.job_employment_type ?? "").replace(/[^a-z]/gi, "").toUpperCase()];
+
+  return (
+    EMPLOYMENT_TYPES.find(([code]) => codes.includes(code))?.[1] ?? "unknown"
+  );
+}
+
 function locationOf(job: JSearchJob): string | null {
   if (job.job_location?.trim()) return job.job_location.trim();
 
@@ -231,7 +240,7 @@ function locationOf(job: JSearchJob): string | null {
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
-// Only USD (or no currency given) per year or per hour.
+// Per year or per hour, in USD; /search sends no currency, so none means USD.
 function jsearchSalaryText(job: JSearchJob): string | null {
   const period = SALARY_PERIODS[job.job_salary_period?.toUpperCase() ?? ""];
   const currency = job.job_salary_currency;

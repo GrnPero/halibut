@@ -98,7 +98,8 @@ describe("JSearchSource mapping", () => {
       fakeFetch([
         jsearchJob({
           job_is_remote: true,
-          job_employment_type: "CONTRACTOR",
+          job_employment_type: "Contractor",
+          job_employment_types: ["CONTRACTOR"],
           job_min_salary: 60,
           job_max_salary: 75.5,
           job_salary_period: "HOUR",
@@ -111,6 +112,40 @@ describe("JSearchSource mapping", () => {
       employmentType: "contract",
       salaryRaw: "$60 - $75.5 / hour",
     });
+  });
+
+  test("contract wins when a job lists contract and full-time", async () => {
+    const [listing] = await sourceWith(
+      fakeFetch([
+        jsearchJob({
+          job_employment_type: "Full-time and Contractor",
+          job_employment_types: ["FULLTIME", "CONTRACTOR"],
+        }),
+      ]),
+    ).fetch({ since: null });
+
+    expect(listing.employmentType).toBe("contract");
+  });
+
+  test("falls back to the display text when there are no codes", async () => {
+    const [listing] = await sourceWith(
+      fakeFetch([
+        jsearchJob({
+          job_employment_type: "Part-time",
+          job_employment_types: null,
+        }),
+      ]),
+    ).fetch({ since: null });
+
+    expect(listing.employmentType).toBe("part_time");
+  });
+
+  test("a salary in another currency is left out", async () => {
+    const [listing] = await sourceWith(
+      fakeFetch([jsearchJob({ job_salary_currency: "EUR" })]),
+    ).fetch({ since: null });
+
+    expect(listing.salaryRaw).toBeNull();
   });
 
   test("builds the location from city and state when there's no location text", async () => {
@@ -126,7 +161,8 @@ describe("JSearchSource mapping", () => {
       fakeFetch([
         jsearchJob({
           job_salary_period: "MONTH",
-          job_employment_type: "INTERN",
+          job_employment_type: "Internship",
+          job_employment_types: ["INTERN"],
           job_latitude: null,
           job_longitude: null,
           job_posted_at_datetime_utc: null,

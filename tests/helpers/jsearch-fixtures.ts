@@ -19,7 +19,9 @@ export function jsearchJob(
     employer_name: "Example Co",
     employer_logo: null,
     job_publisher: "Example Board",
-    job_employment_type: "FULLTIME",
+    // Display text; the codes are in job_employment_types.
+    job_employment_type: "Full-time",
+    job_employment_types: ["FULLTIME"],
     job_apply_link: "https://jobs.example.test/fsd-1/apply",
     job_description: "Build and run web services.",
     job_is_remote: false,
@@ -32,6 +34,7 @@ export function jsearchJob(
     job_longitude: -118.24,
     job_min_salary: 120000,
     job_max_salary: 150000,
+    // No job_salary_currency: /search doesn't send one.
     job_salary_period: "YEAR",
     ...overrides,
   };
