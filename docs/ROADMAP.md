@@ -1,6 +1,6 @@
 # Halibut roadmap
 
-As of 2026-12-10. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same story list. This file is the summary and the planned order.
+As of 2026-12-18. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same story list. This file is the summary and the planned order.
 
 ## Stories
 
@@ -48,7 +48,7 @@ Pick up the first open story, top to bottom. Each story is one branch and one PR
 
 ### 5. JSearch
 
-- [ ] sc-184: JSearch as a source, with a "Last fetched" status
+- [x] sc-184: JSearch as a source, with a "Last fetched" status (PR #21)
   - P1: JSearch source
   - P2: "Last fetched" status per source
 

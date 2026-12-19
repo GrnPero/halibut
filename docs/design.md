@@ -265,11 +265,11 @@ however it is triggered.
 
 **Used in V1**
 
-| Source           | What it provides                                                                                                  | Notes                                                                                                                                                                      |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| JSearch API      | Listings that Google for Jobs has indexed from LinkedIn, Indeed, ZipRecruiter, Glassdoor and company career pages | Paid: about $25 for 10,000 requests a month (200 a month free). Each result names its publisher. It returns what Google indexed, not each board's full catalog             |
-| Larajobs MCP     | Laravel jobs posted on Larajobs, and (behind a setting) the jobs it imports from other boards                     | Free, through Larajobs' MCP server at `larajobs.com/mcp`, signed in as each user with OAuth (linked on the Account page). About 30 calls an hour per user. No descriptions |
-| Gmail job alerts | Whatever LinkedIn, Indeed and ZipRecruiter email                                                                  | A Gmail filter puts alerts under one label; Halibut reads that label, read-only                                                                                            |
+| Source           | What it provides                                                                                                  | Notes                                                                                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JSearch API      | Listings that Google for Jobs has indexed from LinkedIn, Indeed, ZipRecruiter, Glassdoor and company career pages | Through OpenWeb Ninja. Paid: about $25 for 10,000 requests a month (200 a month free). Each result names its publisher. It returns what Google indexed, not each board's full catalog |
+| Larajobs MCP     | Laravel jobs posted on Larajobs, and (behind a setting) the jobs it imports from other boards                     | Free, through Larajobs' MCP server at `larajobs.com/mcp`, signed in as each user with OAuth (linked on the Account page). About 30 calls an hour per user. No descriptions            |
+| Gmail job alerts | Whatever LinkedIn, Indeed and ZipRecruiter email                                                                  | A Gmail filter puts alerts under one label; Halibut reads that label, read-only                                                                                                       |
 
 **Ruled out**
 
@@ -416,6 +416,34 @@ MCP server with the MCP SDK, signed in as the user.
 - **Mapping.** The link is the application URL, or Larajobs' details page.
   Salary text is kept only for USD per year or per hour. Contract beats full
   time when a job lists both.
+
+**JSearch.** `JSearchSource`
+(`src/features/ingestion/server/jsearch/jsearch.source.ts`) calls JSearch's
+`/search` through OpenWeb Ninja (`api.openwebninja.com/jsearch`) with the
+shared `JSEARCH_API_KEY` in an `x-api-key` header. The free plan must be
+activated on JSearch's page in the OpenWeb Ninja dashboard; until it is, every
+request gets HTTP 403.
+
+- **Only from Search more.** It isn't in `SCHEDULER_SOURCES`.
+- **A known cost per click.** Each search term is searched in every
+  `SearchArea` ("full stack developer in Pomona, CA") and once with
+  `work_from_home=true`, `JSEARCH_PAGES_PER_QUERY` pages each (default 1, one
+  request a page). A click spends terms × (areas + 1) × pages requests: 3 × 4 ×
+  1 = 12 with the defaults and the seeded areas.
+- **Terms.** Every resume's `searchTerms`, deduplicated ignoring case. Until
+  resumes exist (sc-189), `JSEARCH_DEFAULT_QUERIES`.
+- **`date_posted`.** The first run asks for the past week. Later runs ask for
+  the narrowest window (`today`, `3days`, `week`, `month`, else `all`) that
+  covers the time since the last successful run.
+- **Failures.** No key fails the run before any request. An error status fails
+  the run with a plain message for the user ("JSearch's searches are used up
+  for now" for 429); the status goes to the server log. Larajobs still runs.
+- **Mapping.** The job ID is the external ID and `job_publisher` the
+  publisher. Description, apply link and coordinates are kept as given.
+  Employment type comes from the `job_employment_types` codes (contract beats
+  full time), falling back to the display text. Salary text is kept only per
+  year or per hour; `/search` sends no currency, so it's taken as USD. A job
+  two searches return is saved once.
 
 ## 7. Matching
 
@@ -690,7 +718,7 @@ backlog tickets. Login is covered.
 | -------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | Radius filter              | `SearchArea`                                                    | A way to pick a home base on the Jobs page, and somewhere to add or edit areas                         |
 | Hidden jobs                | `Job.passedHardFilters`, `Job.filterReasons`, `Job.dismissedAt` | A "show hidden" toggle (the only way to undo a Not interested), and the reason shown on the job        |
-| Fetch status               | `IngestRun`                                                     | A "last fetched" line or per-source status near Search more                                            |
+| Fetch status               | `IngestRun`                                                     | Covered: a "Last fetched" line beside Search more, one result per source, errors in a tooltip (sc-184) |
 | Jobs without a description | `Job.description` is null                                       | A way to paste the description into the Job Detail modal                                               |
 | Unread state               | `Job.viewedAt`                                                  | Styling only: unopened jobs shown bold                                                                 |
 | Login                      | `User`, `Session`, `Account`                                    | Covered: the screen spec now has a `/login` page (shadcn/ui's `login-01` form) and Sign out in the nav |
