@@ -3,11 +3,12 @@
 // guard per source.
 
 import type { User } from "@generated/prisma/client";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NormalizedListing } from "@/features/ingestion/schemas";
 import { classifyRole } from "@/features/ingestion/server/classify";
 import { IngestionService } from "@/features/ingestion/server/ingestion.service";
+import { JSearchSource } from "@/features/ingestion/server/jsearch/jsearch.source";
 import {
   jobFingerprint,
   normalizeCompanyName,
@@ -18,6 +19,7 @@ import type {
   JobSource,
 } from "@/features/ingestion/server/types";
 import { RoleCategory, RunStatus, type SourceKind } from "@/lib/enums";
+import { messages } from "@/lib/messages";
 import { config } from "@/server/config";
 import { scopeToUser } from "@/server/db/scope/scoped-client";
 import { createTestUser, testPrisma } from "@tests/helpers/db";
@@ -40,6 +42,8 @@ function listing(
     postedAt: new Date("2026-12-01"),
     url: "https://jobs.example.test/acme/1",
     description: "Build and run Laravel services.",
+    latitude: 34.06,
+    longitude: -117.75,
     externalId: "acme-1",
     publisher: "Example Board",
     ...overrides,
@@ -142,6 +146,8 @@ describe("a new listing", () => {
       annualizedMax: salary.annualMax,
       originalPostingUrl: listing().url,
       description: listing().description,
+      latitude: listing().latitude,
+      longitude: listing().longitude,
       firstFoundAt: START,
       lastFoundAt: START,
     });
@@ -376,6 +382,37 @@ describe("sources", () => {
       status: RunStatus.enum.failed,
       error: "upstream returned 503",
       finishedAt: START,
+    });
+  });
+
+  it("JSearch without a key gives a failed run with its message, and Larajobs still runs", async () => {
+    const fetchFn = vi.fn<typeof fetch>();
+
+    const jsearch = new JSearchSource(
+      fetchFn,
+      async () => ({ terms: [], areas: [] }),
+      clock,
+      { ...config.jsearch, apiKey: null },
+    );
+
+    const results = await service([
+      jsearch,
+      fakeSource("larajobs", [listing()]),
+    ]).run(["jsearch", "larajobs"]);
+
+    expect(results.map((r) => [r.source, r.status, r.error])).toEqual([
+      ["jsearch", RunStatus.enum.failed, messages.jsearch.missingKey],
+      ["larajobs", RunStatus.enum.succeeded, null],
+    ]);
+    expect(fetchFn).not.toHaveBeenCalled();
+
+    const run = await testPrisma.ingestRun.findFirstOrThrow({
+      where: { source: "jsearch" },
+    });
+
+    expect(run).toMatchObject({
+      status: RunStatus.enum.failed,
+      error: messages.jsearch.missingKey,
     });
   });
 

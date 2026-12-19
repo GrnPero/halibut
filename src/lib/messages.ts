@@ -46,6 +46,17 @@ export const messages = {
       failed: "Couldn't finish linking Larajobs. Try again.",
     },
   },
+  jsearch: {
+    // Stored on failed IngestRuns and shown to users, so no setup details.
+    // JSEARCH_API_KEY isn't set.
+    missingKey: "JSearch isn't set up yet.",
+    // HTTP 429: the plan's requests are used up or it's being rate limited.
+    quotaReached: "JSearch's searches are used up for now. Try again later.",
+    // Any other error status; the status itself goes to the server log.
+    requestFailed: "JSearch couldn't be reached. Try again later.",
+    // Server log line for a failed request.
+    requestFailedLog: (status: number) => `JSearch returned HTTP ${status}.`,
+  },
   login: {
     heading: "Sign in to Halibut",
     description: "Enter your email and password.",

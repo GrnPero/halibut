@@ -103,6 +103,8 @@ describe("LarajobsSource mapping", () => {
       postedAt: new Date("2026-12-08T00:00:00.000Z"),
       url: "https://jobs.example.test/v3-1/apply",
       description: null,
+      latitude: null,
+      longitude: null,
       externalId: "v3-1-example-co-senior-laravel-developer",
       publisher: messages.larajobs.publisher,
     });

@@ -286,6 +286,8 @@ export class IngestionService {
           description: listing.description,
           locationRaw: listing.locationRaw,
           workMode: listing.workMode,
+          latitude: listing.latitude,
+          longitude: listing.longitude,
           salaryRaw: prepared.salary.salaryRaw,
           salaryMin: prepared.salary.salaryMin,
           salaryMax: prepared.salary.salaryMax,

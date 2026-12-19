@@ -43,6 +43,22 @@ function booleanFromEnv(name: string, fallback: boolean): boolean {
   throw new Error(`${name} must be true or false, got "${raw}"`);
 }
 
+/**
+ * Reads a comma-separated list from an env var, or returns the default when unset.
+ *
+ * @param name - The env var to read.
+ * @param fallback - The list when the env var is unset or has no items.
+ * @returns The trimmed, non-empty items.
+ */
+function listFromEnv(name: string, fallback: string[]): string[] {
+  const items = (process.env[name] ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  return items.length > 0 ? items : fallback;
+}
+
 // NIST SP 800-63B-4's minimum when a password is the only factor.
 const passwordMinLength = positiveIntFromEnv("PASSWORD_MIN_LENGTH", 15);
 // Better Auth's default maximum.
@@ -103,6 +119,25 @@ const larajobs = {
   },
 };
 
+// JSearch, through OpenWeb Ninja. Each Search more spends
+// terms × (search areas + remote) × pagesPerQuery requests.
+const jsearch = {
+  apiUrl: urlFromEnv("JSEARCH_API_URL", "https://api.openwebninja.com/jsearch"),
+  // One shared key for every user; null fails the JSearch run.
+  apiKey: process.env.JSEARCH_API_KEY?.trim() || null,
+  // Searched until resumes carry their own search terms.
+  defaultQueries: listFromEnv("JSEARCH_DEFAULT_QUERIES", [
+    "full stack developer",
+    "laravel developer",
+    "ai full stack developer",
+  ]),
+  // Each page is one request of about 10 jobs.
+  pagesPerQuery: positiveIntFromEnv("JSEARCH_PAGES_PER_QUERY", 1),
+  // date_posted on the first run, before any run succeeded.
+  firstRunDatePosted: "week",
+  country: process.env.JSEARCH_COUNTRY?.trim().toLowerCase() || "us",
+};
+
 /** Every tunable value in the app, grouped by area. */
 export const config = {
   app: { origin: appOrigin },
@@ -110,6 +145,7 @@ export const config = {
   salary: { hoursPerYear: salaryHoursPerYear },
   ingestion: { staleRunMinutes: ingestionStaleRunMinutes },
   larajobs,
+  jsearch,
 } as const;
 
 /**
