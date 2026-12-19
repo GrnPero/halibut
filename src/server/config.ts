@@ -135,6 +135,9 @@ const jsearch = {
   pagesPerQuery: positiveIntFromEnv("JSEARCH_PAGES_PER_QUERY", 1),
   // date_posted on the first run, before any run succeeded.
   firstRunDatePosted: "week",
+  // Added to the time since the last run before picking date_posted: Google
+  // for Jobs often lists a job days after its posting date.
+  indexLagHours: positiveIntFromEnv("JSEARCH_INDEX_LAG_HOURS", 48),
   country: process.env.JSEARCH_COUNTRY?.trim().toLowerCase() || "us",
 };
 

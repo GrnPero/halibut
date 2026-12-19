@@ -5,6 +5,7 @@ import {
   JSearchResponse,
   type NormalizedListing,
 } from "@/features/ingestion/schemas";
+import { PartialFetchError } from "@/features/ingestion/server/errors";
 import { JSearchKeyMissingError } from "@/features/ingestion/server/jsearch/errors";
 import { salaryText } from "@/features/ingestion/server/salary-text";
 import type {
@@ -53,6 +54,7 @@ export type JSearchSourceSettings = {
   defaultQueries: readonly string[];
   pagesPerQuery: number;
   firstRunDatePosted: string;
+  indexLagHours: number;
   country: string;
 };
 
@@ -89,7 +91,9 @@ export class JSearchSource implements JobSource {
    * @param ctx - When the last successful run started.
    * @returns The jobs as listings, each once.
    * @throws {JSearchKeyMissingError} If no API key is set.
-   * @throws If JSearch answers with an error or an unexpected body.
+   * @throws {PartialFetchError} If a request fails after others found jobs.
+   * @throws If a request fails before any job was found: an error status or
+   *   an unexpected body.
    */
   async fetch({ since }: FetchContext): Promise<NormalizedListing[]> {
     const { apiKey } = this.settings;
@@ -99,13 +103,21 @@ export class JSearchSource implements JobSource {
     const datePosted = this.datePostedFor(since);
     const jobs = new Map<string, JSearchJob>();
 
-    for (const search of await this.searches()) {
-      for (let page = 1; page <= this.settings.pagesPerQuery; page++) {
-        const found = await this.request(apiKey, search, page, datePosted);
+    try {
+      for (const search of await this.searches()) {
+        for (let page = 1; page <= this.settings.pagesPerQuery; page++) {
+          const found = await this.request(apiKey, search, page, datePosted);
 
-        for (const job of found)
-          if (!jobs.has(job.job_id)) jobs.set(job.job_id, job);
+          for (const job of found)
+            if (!jobs.has(job.job_id)) jobs.set(job.job_id, job);
+        }
       }
+    } catch (error) {
+      // Stop at the first failure (a 429 or outage fails the rest too), but
+      // keep the jobs the spent requests already found.
+      if (jobs.size === 0) throw error;
+
+      throw new PartialFetchError([...jobs.values()].map(toListing), error);
     }
 
     return [...jobs.values()].map(toListing);
@@ -123,11 +135,15 @@ export class JSearchSource implements JobSource {
     ]);
   }
 
-  // The narrowest window that still covers the time since the last run.
+  // The narrowest window covering the time since the last run, plus slack for
+  // jobs Google for Jobs indexes after their posting date.
   private datePostedFor(since: Date | null): string {
     if (!since) return this.settings.firstRunDatePosted;
 
-    const age = this.clock().getTime() - since.getTime();
+    const age =
+      this.clock().getTime() -
+      since.getTime() +
+      this.settings.indexLagHours * HOUR_MS;
 
     return (
       DATE_POSTED_WINDOWS.find(([span]) => age <= span)?.[1] ?? DATE_POSTED_ALL

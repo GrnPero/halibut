@@ -14,6 +14,7 @@ import {
   normalizeCompanyName,
 } from "@/features/ingestion/server/normalize";
 import { parseSalary } from "@/features/ingestion/server/salary";
+import { PartialFetchError } from "@/features/ingestion/server/errors";
 import type {
   FetchContext,
   JobSource,
@@ -383,6 +384,41 @@ describe("sources", () => {
       error: "upstream returned 503",
       finishedAt: START,
     });
+  });
+
+  it("a source that fails partway saves the listings it got and still fails the run", async () => {
+    const cause = new Error(messages.jsearch.quotaReached);
+
+    const partial = fakeSource(
+      "jsearch",
+      new PartialFetchError([listing()], cause),
+    );
+
+    const [result] = await service([partial]).run(["jsearch"]);
+
+    expect(result).toEqual({
+      source: "jsearch",
+      status: RunStatus.enum.failed,
+      fetched: 1,
+      inserted: 1,
+      duplicates: 0,
+      error: messages.jsearch.quotaReached,
+    });
+
+    const run = await testPrisma.ingestRun.findFirstOrThrow({
+      where: { source: "jsearch" },
+    });
+
+    expect(run).toMatchObject({
+      status: RunStatus.enum.failed,
+      inserted: 1,
+      error: messages.jsearch.quotaReached,
+    });
+    expect(
+      await testPrisma.jobSighting.count({
+        where: { userId: user.id, externalId: listing().externalId },
+      }),
+    ).toBe(1);
   });
 
   it("JSearch without a key gives a failed run with its message, and Larajobs still runs", async () => {

@@ -6,6 +6,7 @@ import {
   type JSearchSearchInputs,
   type JSearchSourceSettings,
 } from "@/features/ingestion/server/jsearch/jsearch.source";
+import { PartialFetchError } from "@/features/ingestion/server/errors";
 import { messages } from "@/lib/messages";
 import { config } from "@/server/config";
 import {
@@ -63,6 +64,30 @@ function sourceWith(
     () => NOW,
     { ...SETTINGS, ...overrides },
   );
+}
+
+/**
+ * A fake fetch whose first requests each return one new job, then answers
+ * every later request with the given status.
+ *
+ * @param okCount - How many requests succeed.
+ * @param status - The status after that.
+ * @returns The fetch, with the requests it received.
+ */
+function failingAfter(okCount: number, status: number) {
+  let calls = 0;
+
+  return vi.fn<typeof fetch>(async () => {
+    calls += 1;
+
+    if (calls > okCount) return new Response("{}", { status });
+
+    const job = jsearchJob({ job_id: `job-${calls}` });
+
+    return new Response(JSON.stringify(jsearchResponse([job])), {
+      status: 200,
+    });
+  });
 }
 
 /** The URLs a fake fetch was called with, parsed. */
@@ -296,14 +321,32 @@ describe("JSearchSource requests", () => {
     ["a run 5 days ago", 5 * DAY_MS, "week"],
     ["a run 20 days ago", 20 * DAY_MS, "month"],
     ["a run 40 days ago", 40 * DAY_MS, "all"],
-  ])("date_posted after %s", async (_label, ago, expected) => {
-    const fetchFn = fakeFetch();
-    const since = ago === null ? null : new Date(NOW.getTime() - ago);
+  ])(
+    "date_posted after %s, with no index lag",
+    async (_label, ago, expected) => {
+      const fetchFn = fakeFetch();
+      const since = ago === null ? null : new Date(NOW.getTime() - ago);
 
-    await sourceWith(fetchFn).fetch({ since });
+      await sourceWith(fetchFn, NO_INPUTS, { indexLagHours: 0 }).fetch({
+        since,
+      });
+
+      expect(requestedUrls(fetchFn)[0].searchParams.get("date_posted")).toBe(
+        expected,
+      );
+    },
+  );
+
+  test("the index lag widens the window: a run 2 hours ago with 2 days of lag asks for 3days", async () => {
+    const fetchFn = fakeFetch();
+    const since = new Date(NOW.getTime() - 2 * HOUR_MS);
+
+    await sourceWith(fetchFn, NO_INPUTS, { indexLagHours: 48 }).fetch({
+      since,
+    });
 
     expect(requestedUrls(fetchFn)[0].searchParams.get("date_posted")).toBe(
-      expected,
+      "3days",
     );
   });
 
@@ -311,6 +354,32 @@ describe("JSearchSource requests", () => {
     const run = sourceWith(fakeFetch([], 429)).fetch({ since: null });
 
     await expect(run).rejects.toThrow(messages.jsearch.quotaReached);
+  });
+
+  test("a 429 after some pages keeps those jobs and stops requesting", async () => {
+    const fetchFn = failingAfter(2, 429);
+
+    const run = sourceWith(fetchFn, {
+      terms: ["laravel developer"],
+      areas: ["A", "B", "C"],
+    }).fetch({ since: null });
+
+    await expect(run).rejects.toThrow(PartialFetchError);
+    await expect(run).rejects.toThrow(messages.jsearch.quotaReached);
+
+    const error = await run.catch((e: unknown) => e);
+
+    expect(
+      (error as PartialFetchError).listings.map((l) => l.externalId),
+    ).toEqual(["job-1", "job-2"]);
+    expect(fetchFn).toHaveBeenCalledTimes(3);
+  });
+
+  test("a 429 on the first request throws the plain error", async () => {
+    const run = sourceWith(failingAfter(0, 429)).fetch({ since: null });
+
+    await expect(run).rejects.toThrow(messages.jsearch.quotaReached);
+    await expect(run).rejects.not.toBeInstanceOf(PartialFetchError);
   });
 
   test("another error status throws the plain message, never the key", async () => {

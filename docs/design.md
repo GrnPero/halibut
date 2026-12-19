@@ -434,10 +434,16 @@ request gets HTTP 403.
   resumes exist (sc-189), `JSEARCH_DEFAULT_QUERIES`.
 - **`date_posted`.** The first run asks for the past week. Later runs ask for
   the narrowest window (`today`, `3days`, `week`, `month`, else `all`) that
-  covers the time since the last successful run.
+  covers the time since the last successful run plus `JSEARCH_INDEX_LAG_HOURS`
+  (default 48). Google for Jobs often lists a job days after its posting date,
+  so a window of exactly the time since the last run would miss it for good.
+  The wider window costs no extra requests; jobs already found dedupe.
 - **Failures.** No key fails the run before any request. An error status fails
   the run with a plain message for the user ("JSearch's searches are used up
   for now" for 429); the status goes to the server log. Larajobs still runs.
+  A request that fails after others found jobs stops the run, but the jobs
+  found so far are saved (`PartialFetchError`) and the run is still marked
+  failed, so the next run searches the same window again.
 - **Mapping.** The job ID is the external ID and `job_publisher` the
   publisher. Description, apply link and coordinates are kept as given.
   Employment type comes from the `job_employment_types` codes (contract beats

@@ -22,7 +22,9 @@ export interface JobSource {
    *
    * @param ctx - The fetch context.
    * @returns The listings, mapped to the common shape.
-   * @throws Whatever the source fails with; the run records its message.
+   * @throws {PartialFetchError} If it failed partway; the run saves the
+   *   listings it carries, then records the failure.
+   * @throws Whatever else the source fails with; the run records its message.
    */
   fetch(ctx: FetchContext): Promise<NormalizedListing[]>;
 }

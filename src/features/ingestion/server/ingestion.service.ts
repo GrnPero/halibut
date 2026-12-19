@@ -4,6 +4,7 @@ import { Prisma } from "@generated/prisma/client";
 
 import { NormalizedListing } from "@/features/ingestion/schemas";
 import { classifyRole } from "@/features/ingestion/server/classify";
+import { PartialFetchError } from "@/features/ingestion/server/errors";
 import {
   jobFingerprint,
   normalizeCompanyName,
@@ -14,6 +15,7 @@ import {
 } from "@/features/ingestion/server/salary";
 import type {
   Clock,
+  FetchContext,
   IngestionSettings,
   JobSource,
   SourceRunResult,
@@ -91,20 +93,12 @@ export class IngestionService {
     const since = await this.lastSuccessStart(source.kind, runId);
 
     try {
-      const listings = await source.fetch({ since });
+      const { listings, failure } = await fetchListings(source, since);
 
-      counts.fetched = listings.length;
+      await this.saveAll(listings, source.kind, runId, counts);
 
-      for (const raw of listings) {
-        const prepared = prepare(raw);
-
-        // A malformed listing is skipped, not fatal.
-        if (!prepared) continue;
-
-        const outcome = await this.save(prepared, source.kind, runId);
-
-        counts[outcome] += 1;
-      }
+      // Saved what arrived; the run still fails, so `since` stays put.
+      if (failure) throw failure;
     } catch (error) {
       const message =
         error instanceof Error
@@ -129,6 +123,34 @@ export class IngestionService {
       ...counts,
       error: null,
     };
+  }
+
+  /**
+   * Saves a run's listings one by one, counting what happened to each.
+   *
+   * @param listings - The fetched listings.
+   * @param source - The source they came from.
+   * @param runId - The run they belong to.
+   * @param counts - The run's counts, updated in place.
+   */
+  private async saveAll(
+    listings: NormalizedListing[],
+    source: SourceKind,
+    runId: string,
+    counts: Counts,
+  ): Promise<void> {
+    counts.fetched = listings.length;
+
+    for (const raw of listings) {
+      const prepared = prepare(raw);
+
+      // A malformed listing is skipped, not fatal.
+      if (!prepared) continue;
+
+      const outcome = await this.save(prepared, source, runId);
+
+      counts[outcome] += 1;
+    }
   }
 
   /**
@@ -380,4 +402,28 @@ function isSerializationFailure(error: unknown): boolean {
     error instanceof Prisma.PrismaClientKnownRequestError &&
     error.code === SERIALIZATION_FAILURE
   );
+}
+
+/**
+ * Fetches a source's listings, keeping the ones a partial failure carries.
+ *
+ * @param source - The source to fetch.
+ * @param since - When its last successful run started.
+ * @returns The listings, and the partial failure if there was one.
+ * @throws Any other error the source throws.
+ */
+async function fetchListings(
+  source: JobSource,
+  since: FetchContext["since"],
+): Promise<{
+  listings: NormalizedListing[];
+  failure: PartialFetchError | null;
+}> {
+  try {
+    return { listings: await source.fetch({ since }), failure: null };
+  } catch (error) {
+    if (!(error instanceof PartialFetchError)) throw error;
+
+    return { listings: error.listings, failure: error };
+  }
 }
