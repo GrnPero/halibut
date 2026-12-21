@@ -463,23 +463,31 @@ are close together, even when they share no words.
   not stored, because it differs per resume.
 
 Prisma 7 cannot read or write vector columns (they are declared
-`Unsupported`), so embeddings are written and compared with raw SQL. This query
-was run against Postgres 16 with pgvector:
+`Unsupported`), so embeddings are written and compared with raw SQL, all of it
+in `src/server/db/vectors.ts` (`setJobEmbeddings`, `setResumeEmbedding`,
+`jobsMissingEmbedding`, `rankJobsForResume`). Raw SQL skips the user scope, so
+every function there takes `userId` and every statement filters on it. The
+ranking query, run against Postgres 16 with pgvector:
 
 ```sql
-SELECT j."id", j."title", 1 - (j."embedding" <=> r."embedding") AS "matchScore"
+SELECT j."id", 1 - (j."embedding" <=> r."embedding") AS "matchScore"
 FROM "Job" j
-CROSS JOIN (SELECT "embedding" FROM "Resume" WHERE "id" = $2::uuid) r
+CROSS JOIN (
+  SELECT "embedding" FROM "Resume"
+  WHERE "id" = $2::uuid AND "userId" = $1::uuid AND "embedding" IS NOT NULL
+) r
 WHERE j."userId" = $1::uuid
   AND j."embedding" IS NOT NULL
   AND j."passedHardFilters" IS NOT FALSE
   AND j."dismissedAt" IS NULL
-ORDER BY j."embedding" <=> r."embedding"
-LIMIT 50;
+ORDER BY j."embedding" <=> r."embedding", j."id"
+LIMIT $3;
 ```
 
-`$1` is the signed-in user's ID and `$2` the resume's. `<=>` is pgvector's
-cosine distance, so 1 minus it is the similarity.
+`$1` is the signed-in user's ID, `$2` the resume's and `$3` the limit. `<=>` is
+pgvector's cosine distance, so 1 minus it is the similarity. The resume
+subquery filters on the user too, so nobody can rank against another user's
+resume, and a resume with no embedding yet ranks nothing.
 
 **Resume tabs are views of one pool.** Every job lives once in `Job`. Each tab
 ranks the same pool against its own resume, so a job that fits two resumes
