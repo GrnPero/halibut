@@ -141,6 +141,28 @@ const jsearch = {
   country: process.env.JSEARCH_COUNTRY?.trim().toLowerCase() || "us",
 };
 
+// Model calls, all through src/server/llm/. The API keys are read there, when
+// a model is called, so a missing key only fails the call that needs it.
+const llm = {
+  // The framework evaluation of an opened job.
+  evaluationModel:
+    process.env.LLM_EVALUATION_MODEL?.trim() || "claude-opus-5-5",
+  // Bulk work: classification, email parsing, search terms.
+  bulkModel: process.env.LLM_BULK_MODEL?.trim() || "claude-haiku-5-5",
+  // Bulk work is simple; Haiku 5.5 thinks at medium effort by default.
+  bulkEffort: "low",
+  // Every stored vector must come from this one model: changing it means
+  // re-embedding every job and resume.
+  embeddingModel:
+    process.env.LLM_EMBEDDING_MODEL?.trim() || "text-embedding-3-small",
+  // text-embedding-3-small reads up to 8,191 tokens; this stays well under it.
+  embeddingMaxChars: positiveIntFromEnv("EMBEDDING_MAX_CHARS", 20_000),
+  // Jobs per embedding request in the jobs:embed backfill.
+  embeddingBatchSize: positiveIntFromEnv("EMBEDDING_BATCH_SIZE", 100),
+  // Haiku calls per fetch for titles the rules can't classify.
+  classifyMaxPerRun: positiveIntFromEnv("CLASSIFY_MAX_PER_RUN", 50),
+} as const;
+
 /** Every tunable value in the app, grouped by area. */
 export const config = {
   app: { origin: appOrigin },
@@ -149,6 +171,7 @@ export const config = {
   ingestion: { staleRunMinutes: ingestionStaleRunMinutes },
   larajobs,
   jsearch,
+  llm,
 } as const;
 
 /**

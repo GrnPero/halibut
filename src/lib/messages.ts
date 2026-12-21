@@ -119,6 +119,14 @@ export const messages = {
       alreadyRunning: "A search is already running.",
     },
   },
+  // Model calls (src/server/llm/). Server log and developer errors only.
+  llm: {
+    missingKey: (name: string) => `${name} isn't set in .env.`,
+    wrongDimensions: (expected: number, actual: number) =>
+      `The embedding model returned ${actual} numbers; the database stores ${expected}.`,
+    wrongCount: (expected: number, actual: number) =>
+      `The embedding model returned ${actual} vectors for ${expected} inputs.`,
+  },
   // npm run user:create. Too short, too long, invalid email and email taken
   // reuse Better Auth's own texts (BASE_ERROR_CODES).
   account: {
