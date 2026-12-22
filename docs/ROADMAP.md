@@ -51,6 +51,9 @@ Pick up the first open story, top to bottom. Each story is one branch and one PR
 - [x] sc-184: JSearch as a source, with a "Last fetched" status (PR #21)
   - P1: JSearch source
   - P2: "Last fetched" status per source
+- [ ] sc-494: send each search area's radius to JSearch and search from Pomona only, after sc-186
+  - P1: send the radius in km
+  - P2: Pomona as the only search area
 
 ### 6. Resumes and ranking
 
