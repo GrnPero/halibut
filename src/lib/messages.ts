@@ -128,6 +128,18 @@ export const messages = {
       `The embedding model returned ${actual} vectors for ${expected} inputs.`,
     embeddingFailedLog:
       "Couldn't embed job descriptions; npm run jobs:embed retries them.",
+    classifyFailedLog:
+      "Couldn't classify a job title; npm run jobs:classify retries it.",
+  },
+  // npm run jobs:classify.
+  jobsClassify: {
+    usage:
+      "Usage: npm run jobs:classify -- --email you@example.com (or --all for every account)",
+    noAccount: "No matching account.",
+    result: (email: string, classified: number, remaining: number) =>
+      `${email}: ${classified} jobs classified, ${remaining} still unknown.`,
+    stopped: "Stopped after a failure. Fix it and run the command again.",
+    unexpected: "Unexpected error:",
   },
   // npm run jobs:embed.
   jobsEmbed: {

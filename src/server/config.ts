@@ -159,7 +159,9 @@ const llm = {
   embeddingMaxChars: positiveIntFromEnv("EMBEDDING_MAX_CHARS", 20_000),
   // Jobs per embedding request in the jobs:embed backfill.
   embeddingBatchSize: positiveIntFromEnv("EMBEDDING_BATCH_SIZE", 100),
-  // Haiku calls per fetch for titles the rules can't classify.
+  // Characters of a description sent to classify a title; the role shows early.
+  classifyMaxChars: positiveIntFromEnv("CLASSIFY_MAX_CHARS", 4_000),
+  // Haiku calls per Search more click, or per account in jobs:classify.
   classifyMaxPerRun: positiveIntFromEnv("CLASSIFY_MAX_PER_RUN", 50),
 } as const;
 

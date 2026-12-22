@@ -3,7 +3,7 @@
 // guard per source.
 
 import type { User } from "@generated/prisma/client";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NormalizedListing } from "@/features/ingestion/schemas";
 import { classifyRole } from "@/features/ingestion/server/classify";
@@ -17,6 +17,7 @@ import {
   jobFingerprint,
   normalizeCompanyName,
 } from "@/features/ingestion/server/normalize";
+import { RoleClassificationService } from "@/features/ingestion/server/role-classification.service";
 import { parseSalary } from "@/features/ingestion/server/salary";
 import { PartialFetchError } from "@/features/ingestion/server/errors";
 import type {
@@ -30,6 +31,11 @@ import { scopeToUser } from "@/server/db/scope/scoped-client";
 import { jobsMissingEmbedding } from "@/server/db/vectors";
 import { createTestUser, testPrisma } from "@tests/helpers/db";
 import { fakeEmbedder, type FakeEmbedder } from "@tests/helpers/embedder";
+import {
+  fakeRoleModel,
+  unusableAnswer,
+  type FakeRoleModel,
+} from "@tests/helpers/role-model";
 
 const MINUTE_MS = 60_000;
 const EMBED_BATCH_SIZE = config.llm.embeddingBatchSize;
@@ -635,5 +641,109 @@ describe("embedding new jobs", () => {
     expect(result.status).toBe(RunStatus.enum.failed);
     expect(embed.calls).toHaveLength(1);
     expect(await missing()).toEqual([]);
+  });
+});
+
+describe("classifying ambiguous titles", () => {
+  const MAX_CALLS = 2;
+
+  // No title rule matches it.
+  const ambiguous = (n: number) =>
+    listing({ externalId: `amb-${n}`, title: `Software Engineer ${n}` });
+
+  // One service per click, so each gets its own call limit.
+  const search = (model: FakeRoleModel, sources: JobSource[]) =>
+    service(sources, user, {
+      roleClassifier: new RoleClassificationService(
+        scopeToUser(testPrisma, user.id),
+        model,
+        MAX_CALLS,
+      ),
+    }).run(sources.map((source) => source.kind));
+
+  const roles = async () =>
+    (await testPrisma.job.findMany({ orderBy: { title: "asc" } })).map(
+      (job) => job.roleCategory,
+    );
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("saves the model's category", async () => {
+    const model = fakeRoleModel("backend");
+
+    await search(model, [fakeSource("jsearch", [ambiguous(1)])]);
+
+    expect(model.calls).toEqual([ambiguous(1).title]);
+    expect(await roles()).toEqual(["backend"]);
+  });
+
+  it("never asks about a title the rules decide", async () => {
+    const model = fakeRoleModel("mobile");
+    const clear = listing({ title: "Backend Engineer" });
+
+    await search(model, [fakeSource("jsearch", [clear])]);
+
+    expect(model.calls).toEqual([]);
+    expect(await roles()).toEqual(["backend"]);
+  });
+
+  it("never asks about a duplicate, and keeps its category", async () => {
+    await search(fakeRoleModel("backend"), [
+      fakeSource("jsearch", [ambiguous(1)]),
+    ]);
+
+    const again = fakeRoleModel("mobile");
+
+    // The same listing, then the same job from another board.
+    await search(again, [
+      fakeSource("jsearch", [ambiguous(1)]),
+      fakeSource("larajobs", [ambiguous(1)]),
+    ]);
+
+    expect(again.calls).toEqual([]);
+    expect(await roles()).toEqual(["backend"]);
+  });
+
+  it("stops at the call limit, counted across sources", async () => {
+    const model = fakeRoleModel("backend");
+
+    await search(model, [
+      fakeSource("jsearch", [ambiguous(1)]),
+      fakeSource("larajobs", [ambiguous(2), ambiguous(3)]),
+    ]);
+
+    expect(model.calls).toHaveLength(MAX_CALLS);
+    expect(await roles()).toEqual(["backend", "backend", "unknown"]);
+  });
+
+  it("a failed call keeps the jobs as unknown and stops further calls", async () => {
+    const model = fakeRoleModel(new Error("Your credit balance is too low."));
+
+    const [result] = await search(model, [
+      fakeSource("jsearch", [ambiguous(1), ambiguous(2)]),
+    ]);
+
+    expect(result).toMatchObject({
+      status: RunStatus.enum.succeeded,
+      inserted: 2,
+    });
+    expect(model.calls).toHaveLength(1);
+    expect(await roles()).toEqual(["unknown", "unknown"]);
+  });
+
+  it("an unusable answer leaves only that job unknown", async () => {
+    const model = fakeRoleModel((title) =>
+      title === ambiguous(1).title ? unusableAnswer() : "backend",
+    );
+
+    await search(model, [fakeSource("jsearch", [ambiguous(1), ambiguous(2)])]);
+
+    expect(await roles()).toEqual(["unknown", "backend"]);
   });
 });

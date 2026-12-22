@@ -10,6 +10,7 @@ import {
   jobFingerprint,
   normalizeCompanyName,
 } from "@/features/ingestion/server/normalize";
+import type { RoleClassificationService } from "@/features/ingestion/server/role-classification.service";
 import {
   parseSalary,
   type ParsedSalary,
@@ -49,6 +50,7 @@ type SaveResult = { outcome: "inserted" | "duplicates"; jobId: string };
 /** The model-backed steps of a run. A missing one is skipped. */
 export type IngestionDeps = {
   embedder?: Pick<JobEmbeddingService, "embedJobs">;
+  roleClassifier?: Pick<RoleClassificationService, "classify">;
 };
 
 /**
@@ -173,6 +175,8 @@ export class IngestionService {
       // A malformed listing is skipped, not fatal.
       if (!prepared) continue;
 
+      await this.classifyIfNew(prepared, source);
+
       const { outcome, jobId } = await this.save(prepared, source, runId);
       const { description } = prepared.listing;
 
@@ -183,6 +187,31 @@ export class IngestionService {
     }
 
     return toEmbed;
+  }
+
+  /**
+   * Asks the model for the role of a new job the title rules couldn't decide,
+   * before the save's transaction. A job already in the pool keeps its role.
+   *
+   * @param prepared - The listing; its `roleCategory` is updated in place.
+   * @param source - The source it came from.
+   */
+  private async classifyIfNew(
+    prepared: PreparedListing,
+    source: SourceKind,
+  ): Promise<void> {
+    const { roleClassifier } = this.deps;
+
+    if (!roleClassifier) return;
+
+    if (prepared.roleCategory !== RoleCategory.enum.unknown) return;
+
+    if (await findExisting(this.db, prepared, source)) return;
+
+    prepared.roleCategory = await roleClassifier.classify(
+      prepared.listing.title,
+      prepared.listing.description,
+    );
   }
 
   /**
@@ -292,42 +321,31 @@ export class IngestionService {
     };
 
     return this.db.$transaction(async (tx) => {
-      // The source's own ID wins: it still matches after the board edits the title.
-      const seen = await tx.jobSighting.findFirst({
-        where: { source, externalId: listing.externalId },
-        select: { id: true, jobId: true },
-      });
-
-      const existing = seen
-        ? { id: seen.jobId }
-        : await tx.job.findFirst({
-            where: { fingerprint: prepared.fingerprint },
-            select: { id: true },
-          });
+      const existing = await findExisting(tx, prepared, source);
 
       if (existing) {
         // roleCategory is set once and never touched here.
         await tx.job.update({
-          where: { id: existing.id },
+          where: { id: existing.jobId },
           data: { lastFoundAt: now },
         });
 
-        if (seen)
+        if (existing.sightingId)
           await tx.jobSighting.update({
-            where: { id: seen.id },
+            where: { id: existing.sightingId },
             data: sighting,
           });
         else
           await tx.jobSighting.create({
             data: {
-              jobId: existing.id,
+              jobId: existing.jobId,
               source,
               externalId: listing.externalId,
               ...sighting,
             },
           });
 
-        return { outcome: "duplicates", jobId: existing.id };
+        return { outcome: "duplicates", jobId: existing.jobId };
       }
 
       const company =
@@ -431,6 +449,35 @@ function prepare(raw: NormalizedListing): PreparedListing | null {
     roleCategory:
       classifyRole(listing.title).category ?? RoleCategory.enum.unknown,
   };
+}
+
+/**
+ * Finds the job a listing already has in the pool.
+ *
+ * @param db - The scoped client, or a transaction on it.
+ * @param prepared - The listing and its fingerprint.
+ * @param source - The source it came from.
+ * @returns The job, with its sighting from this source if there is one; null for a new job.
+ */
+async function findExisting(
+  db: Pick<ScopedDb, "job" | "jobSighting">,
+  prepared: PreparedListing,
+  source: SourceKind,
+): Promise<{ jobId: string; sightingId: string | null } | null> {
+  // The source's own ID wins: it still matches after the board edits the title.
+  const seen = await db.jobSighting.findFirst({
+    where: { source, externalId: prepared.listing.externalId },
+    select: { id: true, jobId: true },
+  });
+
+  if (seen) return { jobId: seen.jobId, sightingId: seen.id };
+
+  const job = await db.job.findFirst({
+    where: { fingerprint: prepared.fingerprint },
+    select: { id: true },
+  });
+
+  return job && { jobId: job.id, sightingId: null };
 }
 
 /**

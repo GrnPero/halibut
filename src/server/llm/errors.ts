@@ -1,6 +1,6 @@
 import "server-only";
 
-import { APICallError, RetryError } from "ai";
+import { APICallError, NoObjectGeneratedError, RetryError } from "ai";
 
 import { messages } from "@/lib/messages";
 
@@ -45,6 +45,17 @@ export function describeLlmError(error: unknown): LlmErrorSummary {
     return { name: "UnknownError", status: null, message: String(error) };
 
   return { name: error.name, status: statusOf(error), message: error.message };
+}
+
+/**
+ * Tells an answer that didn't fit the schema from a failed call. The next
+ * call may still work after the first, but not after a billing or key error.
+ *
+ * @param error - What the model call threw.
+ * @returns True when the model answered but the answer is unusable.
+ */
+export function isUnusableAnswer(error: unknown): boolean {
+  return NoObjectGeneratedError.isInstance(error);
 }
 
 /**
