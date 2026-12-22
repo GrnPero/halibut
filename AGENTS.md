@@ -52,6 +52,7 @@ npm run db:seed
 npm run db:reset              # drop everything and re-apply the migrations (wipes local data; doesn't seed)
 npm run db:studio             # browse the tables
 npm run user:create -- --email you@example.com --name "Your Name"   # create an account; prompts for the password
+npm run jobs:embed -- --all   # embed jobs still missing an embedding (or --email for one account)
 npm run dev                   # http://localhost:3000
 npm run build && npm run lint
 npm run typecheck             # next typegen && tsc --noEmit

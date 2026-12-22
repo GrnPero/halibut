@@ -5,6 +5,7 @@ import { Prisma } from "@generated/prisma/client";
 import { NormalizedListing } from "@/features/ingestion/schemas";
 import { classifyRole } from "@/features/ingestion/server/classify";
 import { PartialFetchError } from "@/features/ingestion/server/errors";
+import type { JobEmbeddingService } from "@/features/ingestion/server/job-embedding.service";
 import {
   jobFingerprint,
   normalizeCompanyName,
@@ -23,6 +24,7 @@ import type {
 import { RoleCategory, RunStatus, type SourceKind } from "@/lib/enums";
 import { messages } from "@/lib/messages";
 import type { ScopedDb } from "@/server/db/scope/scoped-db";
+import type { JobToEmbed } from "@/server/db/vectors";
 
 const MINUTE_MS = 60_000;
 
@@ -41,6 +43,14 @@ type PreparedListing = {
 /** Running totals for one source's run. */
 type Counts = { fetched: number; inserted: number; duplicates: number };
 
+/** What saving one listing did; `jobId` is the new or matched job. */
+type SaveResult = { outcome: "inserted" | "duplicates"; jobId: string };
+
+/** The model-backed steps of a run. A missing one is skipped. */
+export type IngestionDeps = {
+  embedder?: Pick<JobEmbeddingService, "embedJobs">;
+};
+
 /**
  * Fetches every source into the user's job pool (≈ a Laravel action class
  * behind both the Search more button and the scheduler).
@@ -51,12 +61,14 @@ export class IngestionService {
    * @param sources - Every source that can run.
    * @param clock - Returns the current time.
    * @param settings - The stale-run limit.
+   * @param deps - The model-backed steps.
    */
   constructor(
     private readonly db: ScopedDb,
     private readonly sources: readonly JobSource[],
     private readonly clock: Clock,
     private readonly settings: IngestionSettings,
+    private readonly deps: IngestionDeps = {},
   ) {}
 
   /**
@@ -91,11 +103,14 @@ export class IngestionService {
       return { source: source.kind, status: "skipped", ...counts, error: null };
 
     const since = await this.lastSuccessStart(source.kind, runId);
+    let embeddingsMissed = 0;
 
     try {
       const { listings, failure } = await fetchListings(source, since);
 
-      await this.saveAll(listings, source.kind, runId, counts);
+      const toEmbed = await this.saveAll(listings, source.kind, runId, counts);
+
+      embeddingsMissed = await this.embedNew(toEmbed);
 
       // Saved what arrived; the run still fails, so `since` stays put.
       if (failure) throw failure;
@@ -105,7 +120,11 @@ export class IngestionService {
           ? error.message
           : messages.ingestion.unknownError;
 
-      await this.finishRun(runId, RunStatus.enum.failed, counts, message);
+      await this.finishRun(runId, RunStatus.enum.failed, {
+        ...counts,
+        embeddingsMissed,
+        error: message,
+      });
 
       return {
         source: source.kind,
@@ -115,7 +134,11 @@ export class IngestionService {
       };
     }
 
-    await this.finishRun(runId, RunStatus.enum.succeeded, counts, null);
+    await this.finishRun(runId, RunStatus.enum.succeeded, {
+      ...counts,
+      embeddingsMissed,
+      error: null,
+    });
 
     return {
       source: source.kind,
@@ -132,13 +155,16 @@ export class IngestionService {
    * @param source - The source they came from.
    * @param runId - The run they belong to.
    * @param counts - The run's counts, updated in place.
+   * @returns The new jobs that have a description to embed.
    */
   private async saveAll(
     listings: NormalizedListing[],
     source: SourceKind,
     runId: string,
     counts: Counts,
-  ): Promise<void> {
+  ): Promise<JobToEmbed[]> {
+    const toEmbed: JobToEmbed[] = [];
+
     counts.fetched = listings.length;
 
     for (const raw of listings) {
@@ -147,10 +173,29 @@ export class IngestionService {
       // A malformed listing is skipped, not fatal.
       if (!prepared) continue;
 
-      const outcome = await this.save(prepared, source, runId);
+      const { outcome, jobId } = await this.save(prepared, source, runId);
+      const { description } = prepared.listing;
 
       counts[outcome] += 1;
+
+      if (outcome === "inserted" && description)
+        toEmbed.push({ id: jobId, description });
     }
+
+    return toEmbed;
+  }
+
+  /**
+   * Embeds a run's new jobs, outside any transaction. A model failure is
+   * counted, not thrown.
+   *
+   * @param jobs - The new jobs and their descriptions.
+   * @returns How many were left without an embedding.
+   */
+  private async embedNew(jobs: JobToEmbed[]): Promise<number> {
+    if (!this.deps.embedder || jobs.length === 0) return 0;
+
+    return (await this.deps.embedder.embedJobs(jobs)).missed;
   }
 
   /**
@@ -229,13 +274,13 @@ export class IngestionService {
    * @param prepared - The listing and its computed fields.
    * @param source - The source it came from.
    * @param runId - The run it belongs to.
-   * @returns Whether it added a job or matched one.
+   * @returns Whether it added a job or matched one, and which job.
    */
   private save(
     prepared: PreparedListing,
     source: SourceKind,
     runId: string,
-  ): Promise<"inserted" | "duplicates"> {
+  ): Promise<SaveResult> {
     const { listing } = prepared;
     const now = this.clock();
 
@@ -282,7 +327,7 @@ export class IngestionService {
             },
           });
 
-        return "duplicates";
+        return { outcome: "duplicates", jobId: existing.id };
       }
 
       const company =
@@ -298,8 +343,7 @@ export class IngestionService {
           select: { id: true },
         }));
 
-      // Later stories add their steps for a new job here: geocode, hard
-      // filters, embed.
+      // Later stories add their steps for a new job here: geocode, hard filters.
       const job = await tx.job.create({
         data: {
           companyId: company.id,
@@ -336,7 +380,7 @@ export class IngestionService {
         },
       });
 
-      return "inserted";
+      return { outcome: "inserted", jobId: job.id };
     });
   }
 
@@ -345,19 +389,17 @@ export class IngestionService {
    *
    * @param runId - The run.
    * @param status - Succeeded or failed.
-   * @param counts - Its totals so far.
-   * @param error - The error message, for a failed run.
+   * @param totals - Its counts, missed embeddings, and error message if it failed.
    */
   private async finishRun(
     runId: string,
     status: RunStatus,
-    counts: Counts,
-    error: string | null,
+    totals: Counts & { embeddingsMissed: number; error: string | null },
   ): Promise<void> {
     await this.db.$transaction((tx) =>
       tx.ingestRun.update({
         where: { id: runId },
-        data: { status, finishedAt: this.clock(), ...counts, error },
+        data: { status, finishedAt: this.clock(), ...totals },
       }),
     );
   }

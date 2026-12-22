@@ -4,11 +4,14 @@ import { revalidatePath } from "next/cache";
 
 import { summarizeRuns } from "@/features/ingestion/search-more";
 import { IngestionService } from "@/features/ingestion/server/ingestion.service";
+import { JobEmbeddingService } from "@/features/ingestion/server/job-embedding.service";
 import { jsearchSourceFor } from "@/features/ingestion/server/jsearch/jsearch.factory";
 import { larajobsSourceFor } from "@/features/ingestion/server/larajobs/larajobs.factory";
 import type { SearchMoreState } from "@/features/ingestion/types";
 import { config } from "@/server/config";
 import { getDb } from "@/server/db/session-db";
+import { embedTexts } from "@/server/llm/embed";
+import { verifySession } from "@/server/session";
 
 /**
  * Fetches new jobs from every source into the user's pool, then refreshes
@@ -19,6 +22,7 @@ import { getDb } from "@/server/db/session-db";
  * @returns What the button shows: counts and any problems.
  */
 export async function searchMore(): Promise<SearchMoreState> {
+  const { userId } = await verifySession();
   const db = await getDb();
   const clock = () => new Date();
 
@@ -27,6 +31,13 @@ export async function searchMore(): Promise<SearchMoreState> {
     [await larajobsSourceFor(db, clock), jsearchSourceFor(db, clock)],
     clock,
     config.ingestion,
+    {
+      embedder: new JobEmbeddingService(
+        userId,
+        embedTexts,
+        config.llm.embeddingBatchSize,
+      ),
+    },
   );
 
   const results = await service.run(["larajobs", "jsearch"]);

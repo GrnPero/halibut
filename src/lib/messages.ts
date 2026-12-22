@@ -126,6 +126,18 @@ export const messages = {
       `The embedding model returned ${actual} numbers; the database stores ${expected}.`,
     wrongCount: (expected: number, actual: number) =>
       `The embedding model returned ${actual} vectors for ${expected} inputs.`,
+    embeddingFailedLog:
+      "Couldn't embed job descriptions; npm run jobs:embed retries them.",
+  },
+  // npm run jobs:embed.
+  jobsEmbed: {
+    usage:
+      "Usage: npm run jobs:embed -- --email you@example.com (or --all for every account)",
+    noAccount: "No matching account.",
+    result: (email: string, embedded: number) =>
+      `${email}: ${embedded} jobs embedded.`,
+    stopped: "Stopped after a failure. Fix it and run the command again.",
+    unexpected: "Unexpected error:",
   },
   // npm run user:create. Too short, too long, invalid email and email taken
   // reuse Better Auth's own texts (BASE_ERROR_CODES).

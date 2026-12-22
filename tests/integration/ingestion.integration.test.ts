@@ -7,7 +7,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { NormalizedListing } from "@/features/ingestion/schemas";
 import { classifyRole } from "@/features/ingestion/server/classify";
-import { IngestionService } from "@/features/ingestion/server/ingestion.service";
+import {
+  IngestionService,
+  type IngestionDeps,
+} from "@/features/ingestion/server/ingestion.service";
+import { JobEmbeddingService } from "@/features/ingestion/server/job-embedding.service";
 import { JSearchSource } from "@/features/ingestion/server/jsearch/jsearch.source";
 import {
   jobFingerprint,
@@ -23,9 +27,12 @@ import { RoleCategory, RunStatus, type SourceKind } from "@/lib/enums";
 import { messages } from "@/lib/messages";
 import { config } from "@/server/config";
 import { scopeToUser } from "@/server/db/scope/scoped-client";
+import { jobsMissingEmbedding } from "@/server/db/vectors";
 import { createTestUser, testPrisma } from "@tests/helpers/db";
+import { fakeEmbedder, type FakeEmbedder } from "@tests/helpers/embedder";
 
 const MINUTE_MS = 60_000;
+const EMBED_BATCH_SIZE = config.llm.embeddingBatchSize;
 const START = new Date("2026-12-10T12:00:00Z");
 const SETTINGS = config.ingestion;
 
@@ -83,13 +90,26 @@ beforeEach(async () => {
 
 const clock = () => now;
 
-function service(sources: JobSource[], owner: User = user) {
+function service(
+  sources: JobSource[],
+  owner: User = user,
+  deps: IngestionDeps = {},
+) {
   return new IngestionService(
     scopeToUser(testPrisma, owner.id),
     sources,
     clock,
     SETTINGS,
+    deps,
   );
+}
+
+// The service with a fake embedder in place of OpenAI.
+function embeddingService(embed: FakeEmbedder, owner: User = user) {
+  return (sources: JobSource[]) =>
+    service(sources, owner, {
+      embedder: new JobEmbeddingService(owner.id, embed, EMBED_BATCH_SIZE),
+    });
 }
 
 const minutesAfterStart = (minutes: number) =>
@@ -528,5 +548,92 @@ describe("user scoping", () => {
     ).run(["jsearch"]);
 
     expect(result.status).toBe(RunStatus.enum.succeeded);
+  });
+});
+
+describe("embedding new jobs", () => {
+  const missing = async () =>
+    (await jobsMissingEmbedding(user.id, EMBED_BATCH_SIZE)).map((j) => j.id);
+
+  it("embeds a new job's description in one batch per run", async () => {
+    const embed = fakeEmbedder();
+
+    const second = listing({
+      externalId: "acme-2",
+      title: "Laravel Engineer",
+      description: "Ship Laravel features.",
+    });
+
+    await embeddingService(embed)([
+      fakeSource("jsearch", [listing(), second]),
+    ]).run(["jsearch"]);
+
+    expect(embed.calls).toEqual([[listing().description, second.description]]);
+    expect(await missing()).toEqual([]);
+  });
+
+  it("doesn't send a stub without a description", async () => {
+    const embed = fakeEmbedder();
+
+    const [result] = await embeddingService(embed)([
+      fakeSource("jsearch", [listing({ description: null })]),
+    ]).run(["jsearch"]);
+
+    expect(result.inserted).toBe(1);
+    expect(embed.calls).toEqual([]);
+  });
+
+  it("doesn't re-embed a duplicate listing", async () => {
+    const embed = fakeEmbedder();
+    const run = embeddingService(embed);
+
+    await run([fakeSource("jsearch", [listing()])]).run(["jsearch"]);
+    now = minutesAfterStart(1);
+    await run([fakeSource("jsearch", [listing()])]).run(["jsearch"]);
+
+    expect(embed.calls).toHaveLength(1);
+  });
+
+  it("an embedder that throws still gives a succeeded run, with the missed count recorded", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const embed = fakeEmbedder(new Error("Quota exceeded."));
+
+    const [result] = await embeddingService(embed)([
+      fakeSource("jsearch", [listing()]),
+    ]).run(["jsearch"]);
+
+    expect(result).toMatchObject({
+      status: RunStatus.enum.succeeded,
+      inserted: 1,
+      error: null,
+    });
+    expect(await testPrisma.job.count()).toBe(1);
+    expect(await missing()).toHaveLength(1);
+
+    const run = await testPrisma.ingestRun.findFirstOrThrow({
+      where: { userId: user.id },
+    });
+
+    expect(run.embeddingsMissed).toBe(1);
+
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("embeds what a partly failed fetch saved", async () => {
+    const embed = fakeEmbedder();
+
+    const source: JobSource = {
+      kind: "jsearch",
+      async fetch() {
+        throw new PartialFetchError([listing()], new Error("Timed out."));
+      },
+    };
+
+    const [result] = await embeddingService(embed)([source]).run(["jsearch"]);
+
+    expect(result.status).toBe(RunStatus.enum.failed);
+    expect(embed.calls).toHaveLength(1);
+    expect(await missing()).toEqual([]);
   });
 });

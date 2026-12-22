@@ -245,6 +245,8 @@ describe("jobsMissingEmbedding", () => {
     const embedded = await createJob(alice, "Embedded");
 
     await createJob(alice, "Stub", { description: null });
+    // Nothing to embed, so the backfill must not keep picking it up.
+    await createJob(alice, "Blank", { description: "  \n " });
     await createJob(bob, "Bob's");
     await setJobEmbedding(alice.id, embedded.id, axis(1, 0));
 

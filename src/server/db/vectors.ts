@@ -104,7 +104,7 @@ export function jobsMissingEmbedding(
   return prisma.$queryRaw<JobToEmbed[]>`
     SELECT "id", "description" FROM "Job"
     WHERE "userId" = ${userId}::uuid
-      AND "description" IS NOT NULL
+      AND "description" ~ '[^[:space:]]'
       AND "embedding" IS NULL
     ORDER BY "firstFoundAt", "id"
     LIMIT ${limit}
