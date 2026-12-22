@@ -19,6 +19,8 @@
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",
     "user:create": "tsx --conditions=react-server scripts/user-create.ts",
+    "jobs:classify": "tsx --conditions=react-server scripts/jobs-classify.ts",
+    "jobs:embed": "tsx --conditions=react-server scripts/jobs-embed.ts",
     "larajobs:probe": "tsx --conditions=react-server scripts/larajobs-probe.ts",
     "prepare": "husky"
   },
@@ -29,11 +31,14 @@
     "node": "^22.22.2 || ^24.15.0 || >=26.0"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.126",
+    "@ai-sdk/openai": "^4.0.142",
     "@base-ui/react": "^1.9.0",
     "@better-auth/core": "1.7.25",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "ai": "^7.1.16",
     "better-auth": "1.7.25",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

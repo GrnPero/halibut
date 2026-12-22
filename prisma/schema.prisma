@@ -263,17 +263,19 @@ model SearchArea {
 // ---------- IngestRun: a log line per fetch ----------
 
 model IngestRun {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  userId     String    @db.Uuid
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  source     String // SourceKind in enums.ts
-  status     String    @default("running") // RunStatus in enums.ts
-  startedAt  DateTime  @default(now())
-  finishedAt DateTime?
-  fetched    Int       @default(0)
-  inserted   Int       @default(0)
-  duplicates Int       @default(0)
-  error      String?
+  id               String    @id @default(uuid(7)) @db.Uuid
+  userId           String    @db.Uuid
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source           String // SourceKind in enums.ts
+  status           String    @default("running") // RunStatus in enums.ts
+  startedAt        DateTime  @default(now())
+  finishedAt       DateTime?
+  fetched          Int       @default(0)
+  inserted         Int       @default(0)
+  duplicates       Int       @default(0)
+  // New jobs whose embedding failed; npm run jobs:embed retries them.
+  embeddingsMissed Int       @default(0)
+  error            String?
 
   sightings JobSighting[]
 

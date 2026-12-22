@@ -5,10 +5,12 @@ import { Prisma } from "@generated/prisma/client";
 import { NormalizedListing } from "@/features/ingestion/schemas";
 import { classifyRole } from "@/features/ingestion/server/classify";
 import { PartialFetchError } from "@/features/ingestion/server/errors";
+import type { JobEmbeddingService } from "@/features/ingestion/server/job-embedding.service";
 import {
   jobFingerprint,
   normalizeCompanyName,
 } from "@/features/ingestion/server/normalize";
+import type { RoleClassificationService } from "@/features/ingestion/server/role-classification.service";
 import {
   parseSalary,
   type ParsedSalary,
@@ -23,6 +25,7 @@ import type {
 import { RoleCategory, RunStatus, type SourceKind } from "@/lib/enums";
 import { messages } from "@/lib/messages";
 import type { ScopedDb } from "@/server/db/scope/scoped-db";
+import type { JobToEmbed } from "@/server/db/vectors";
 
 const MINUTE_MS = 60_000;
 
@@ -41,6 +44,15 @@ type PreparedListing = {
 /** Running totals for one source's run. */
 type Counts = { fetched: number; inserted: number; duplicates: number };
 
+/** What saving one listing did; `jobId` is the new or matched job. */
+type SaveResult = { outcome: "inserted" | "duplicates"; jobId: string };
+
+/** The model-backed steps of a run. A missing one is skipped. */
+export type IngestionDeps = {
+  embedder?: Pick<JobEmbeddingService, "embedJobs">;
+  roleClassifier?: Pick<RoleClassificationService, "classify">;
+};
+
 /**
  * Fetches every source into the user's job pool (≈ a Laravel action class
  * behind both the Search more button and the scheduler).
@@ -51,12 +63,14 @@ export class IngestionService {
    * @param sources - Every source that can run.
    * @param clock - Returns the current time.
    * @param settings - The stale-run limit.
+   * @param deps - The model-backed steps.
    */
   constructor(
     private readonly db: ScopedDb,
     private readonly sources: readonly JobSource[],
     private readonly clock: Clock,
     private readonly settings: IngestionSettings,
+    private readonly deps: IngestionDeps = {},
   ) {}
 
   /**
@@ -91,11 +105,14 @@ export class IngestionService {
       return { source: source.kind, status: "skipped", ...counts, error: null };
 
     const since = await this.lastSuccessStart(source.kind, runId);
+    let embeddingsMissed = 0;
 
     try {
       const { listings, failure } = await fetchListings(source, since);
 
-      await this.saveAll(listings, source.kind, runId, counts);
+      const toEmbed = await this.saveAll(listings, source.kind, runId, counts);
+
+      embeddingsMissed = await this.embedNew(toEmbed);
 
       // Saved what arrived; the run still fails, so `since` stays put.
       if (failure) throw failure;
@@ -105,7 +122,11 @@ export class IngestionService {
           ? error.message
           : messages.ingestion.unknownError;
 
-      await this.finishRun(runId, RunStatus.enum.failed, counts, message);
+      await this.finishRun(runId, RunStatus.enum.failed, {
+        ...counts,
+        embeddingsMissed,
+        error: message,
+      });
 
       return {
         source: source.kind,
@@ -115,7 +136,11 @@ export class IngestionService {
       };
     }
 
-    await this.finishRun(runId, RunStatus.enum.succeeded, counts, null);
+    await this.finishRun(runId, RunStatus.enum.succeeded, {
+      ...counts,
+      embeddingsMissed,
+      error: null,
+    });
 
     return {
       source: source.kind,
@@ -132,13 +157,16 @@ export class IngestionService {
    * @param source - The source they came from.
    * @param runId - The run they belong to.
    * @param counts - The run's counts, updated in place.
+   * @returns The new jobs that have a description to embed.
    */
   private async saveAll(
     listings: NormalizedListing[],
     source: SourceKind,
     runId: string,
     counts: Counts,
-  ): Promise<void> {
+  ): Promise<JobToEmbed[]> {
+    const toEmbed: JobToEmbed[] = [];
+
     counts.fetched = listings.length;
 
     for (const raw of listings) {
@@ -147,10 +175,56 @@ export class IngestionService {
       // A malformed listing is skipped, not fatal.
       if (!prepared) continue;
 
-      const outcome = await this.save(prepared, source, runId);
+      await this.classifyIfNew(prepared, source);
+
+      const { outcome, jobId } = await this.save(prepared, source, runId);
+      const { description } = prepared.listing;
 
       counts[outcome] += 1;
+
+      if (outcome === "inserted" && description)
+        toEmbed.push({ id: jobId, description });
     }
+
+    return toEmbed;
+  }
+
+  /**
+   * Asks the model for the role of a new job the title rules couldn't decide,
+   * before the save's transaction. A job already in the pool keeps its role.
+   *
+   * @param prepared - The listing; its `roleCategory` is updated in place.
+   * @param source - The source it came from.
+   */
+  private async classifyIfNew(
+    prepared: PreparedListing,
+    source: SourceKind,
+  ): Promise<void> {
+    const { roleClassifier } = this.deps;
+
+    if (!roleClassifier) return;
+
+    if (prepared.roleCategory !== RoleCategory.enum.unknown) return;
+
+    if (await findExisting(this.db, prepared, source)) return;
+
+    prepared.roleCategory = await roleClassifier.classify(
+      prepared.listing.title,
+      prepared.listing.description,
+    );
+  }
+
+  /**
+   * Embeds a run's new jobs, outside any transaction. A model failure is
+   * counted, not thrown.
+   *
+   * @param jobs - The new jobs and their descriptions.
+   * @returns How many were left without an embedding.
+   */
+  private async embedNew(jobs: JobToEmbed[]): Promise<number> {
+    if (!this.deps.embedder || jobs.length === 0) return 0;
+
+    return (await this.deps.embedder.embedJobs(jobs)).missed;
   }
 
   /**
@@ -229,13 +303,13 @@ export class IngestionService {
    * @param prepared - The listing and its computed fields.
    * @param source - The source it came from.
    * @param runId - The run it belongs to.
-   * @returns Whether it added a job or matched one.
+   * @returns Whether it added a job or matched one, and which job.
    */
   private save(
     prepared: PreparedListing,
     source: SourceKind,
     runId: string,
-  ): Promise<"inserted" | "duplicates"> {
+  ): Promise<SaveResult> {
     const { listing } = prepared;
     const now = this.clock();
 
@@ -247,42 +321,31 @@ export class IngestionService {
     };
 
     return this.db.$transaction(async (tx) => {
-      // The source's own ID wins: it still matches after the board edits the title.
-      const seen = await tx.jobSighting.findFirst({
-        where: { source, externalId: listing.externalId },
-        select: { id: true, jobId: true },
-      });
-
-      const existing = seen
-        ? { id: seen.jobId }
-        : await tx.job.findFirst({
-            where: { fingerprint: prepared.fingerprint },
-            select: { id: true },
-          });
+      const existing = await findExisting(tx, prepared, source);
 
       if (existing) {
         // roleCategory is set once and never touched here.
         await tx.job.update({
-          where: { id: existing.id },
+          where: { id: existing.jobId },
           data: { lastFoundAt: now },
         });
 
-        if (seen)
+        if (existing.sightingId)
           await tx.jobSighting.update({
-            where: { id: seen.id },
+            where: { id: existing.sightingId },
             data: sighting,
           });
         else
           await tx.jobSighting.create({
             data: {
-              jobId: existing.id,
+              jobId: existing.jobId,
               source,
               externalId: listing.externalId,
               ...sighting,
             },
           });
 
-        return "duplicates";
+        return { outcome: "duplicates", jobId: existing.jobId };
       }
 
       const company =
@@ -298,8 +361,7 @@ export class IngestionService {
           select: { id: true },
         }));
 
-      // Later stories add their steps for a new job here: geocode, hard
-      // filters, embed.
+      // Later stories add their steps for a new job here: geocode, hard filters.
       const job = await tx.job.create({
         data: {
           companyId: company.id,
@@ -336,7 +398,7 @@ export class IngestionService {
         },
       });
 
-      return "inserted";
+      return { outcome: "inserted", jobId: job.id };
     });
   }
 
@@ -345,19 +407,17 @@ export class IngestionService {
    *
    * @param runId - The run.
    * @param status - Succeeded or failed.
-   * @param counts - Its totals so far.
-   * @param error - The error message, for a failed run.
+   * @param totals - Its counts, missed embeddings, and error message if it failed.
    */
   private async finishRun(
     runId: string,
     status: RunStatus,
-    counts: Counts,
-    error: string | null,
+    totals: Counts & { embeddingsMissed: number; error: string | null },
   ): Promise<void> {
     await this.db.$transaction((tx) =>
       tx.ingestRun.update({
         where: { id: runId },
-        data: { status, finishedAt: this.clock(), ...counts, error },
+        data: { status, finishedAt: this.clock(), ...totals },
       }),
     );
   }
@@ -389,6 +449,35 @@ function prepare(raw: NormalizedListing): PreparedListing | null {
     roleCategory:
       classifyRole(listing.title).category ?? RoleCategory.enum.unknown,
   };
+}
+
+/**
+ * Finds the job a listing already has in the pool.
+ *
+ * @param db - The scoped client, or a transaction on it.
+ * @param prepared - The listing and its fingerprint.
+ * @param source - The source it came from.
+ * @returns The job, with its sighting from this source if there is one; null for a new job.
+ */
+async function findExisting(
+  db: Pick<ScopedDb, "job" | "jobSighting">,
+  prepared: PreparedListing,
+  source: SourceKind,
+): Promise<{ jobId: string; sightingId: string | null } | null> {
+  // The source's own ID wins: it still matches after the board edits the title.
+  const seen = await db.jobSighting.findFirst({
+    where: { source, externalId: prepared.listing.externalId },
+    select: { id: true, jobId: true },
+  });
+
+  if (seen) return { jobId: seen.jobId, sightingId: seen.id };
+
+  const job = await db.job.findFirst({
+    where: { fingerprint: prepared.fingerprint },
+    select: { id: true },
+  });
+
+  return job && { jobId: job.id, sightingId: null };
 }
 
 /**

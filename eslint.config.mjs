@@ -23,22 +23,49 @@ const PLAIN_PRISMA_ALLOWED = [
   "scripts/**",
 ];
 
+// Model calls go through src/server/llm/, so provider packages stay there.
+const PROVIDER_SDK_MESSAGE =
+  "Call models through @/server/llm/ (models.ts, embed.ts, structured.ts). Only src/server/llm/ imports a provider package.";
+
+const PROVIDER_SDK_ALLOWED = ["src/server/llm/**"];
+
+// Matches the @/ alias and relative paths alike.
+const PLAIN_PRISMA_PATTERN = {
+  group: ["**/server/db/prisma"],
+  message: PLAIN_PRISMA_MESSAGE,
+};
+
+const PROVIDER_SDK_PATTERN = {
+  group: ["@ai-sdk/*"],
+  message: PROVIDER_SDK_MESSAGE,
+};
+
+/**
+ * One no-restricted-imports setting. A later block replaces an earlier one's
+ * patterns rather than adding to them, so each block lists every pattern its
+ * files must obey.
+ *
+ * @param patterns - The banned import patterns.
+ * @returns The rules entry.
+ */
+function restrictImports(patterns) {
+  return { "no-restricted-imports": ["error", { patterns }] };
+}
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
-    ignores: PLAIN_PRISMA_ALLOWED,
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          // Matches the @/ alias and relative paths alike.
-          patterns: [
-            { group: ["**/server/db/prisma"], message: PLAIN_PRISMA_MESSAGE },
-          ],
-        },
-      ],
-    },
+    ignores: [...PLAIN_PRISMA_ALLOWED, ...PROVIDER_SDK_ALLOWED],
+    rules: restrictImports([PLAIN_PRISMA_PATTERN, PROVIDER_SDK_PATTERN]),
+  },
+  {
+    files: PROVIDER_SDK_ALLOWED,
+    rules: restrictImports([PLAIN_PRISMA_PATTERN]),
+  },
+  {
+    files: PLAIN_PRISMA_ALLOWED,
+    rules: restrictImports([PROVIDER_SDK_PATTERN]),
   },
   // Blank lines between steps so a human can scan the code. Prettier keeps
   // blank lines but never adds them; `npx eslint --fix` does.

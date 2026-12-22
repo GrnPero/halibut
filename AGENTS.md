@@ -52,6 +52,8 @@ npm run db:seed
 npm run db:reset              # drop everything and re-apply the migrations (wipes local data; doesn't seed)
 npm run db:studio             # browse the tables
 npm run user:create -- --email you@example.com --name "Your Name"   # create an account; prompts for the password
+npm run jobs:classify -- --all # ask Haiku for the role of jobs still "unknown" (or --email for one account)
+npm run jobs:embed -- --all   # embed jobs still missing an embedding (or --email for one account)
 npm run dev                   # http://localhost:3000
 npm run build && npm run lint
 npm run typecheck             # next typegen && tsc --noEmit
@@ -85,8 +87,8 @@ If another Postgres already holds port 5432, Prisma connects to it and fails wit
   - Never import the plain `prisma` client (`src/server/db/prisma.ts`) outside `src/server/db/`. ESLint's `no-restricted-imports` rule enforces it; only `src/server/db/**`, `src/server/auth.ts`, `prisma/seed.ts` and `scripts/**` may.
   - **Not covered by the scope:** raw SQL, nested writes (`create: { sightings: { create } }`), and related rows loaded with `include`/`select`, which are scoped only through their parent. Create related rows with their own scoped call.
   - A compound unique key that includes `userId` (like `userId_label`) still needs `userId` in an `upsert`'s `where`. Upsert by `id`, or look up with `findFirst`, instead.
-  - **Raw SQL skips the scope.** Every function in `src/server/db/vectors.ts` (sc-186) takes `userId` explicitly.
-- **Raw vector SQL lives only in `src/server/db/vectors.ts`.** Model calls go only through `src/server/llm/` (sc-186). No provider SDK is imported anywhere else.
+  - **Raw SQL skips the scope.** Every function in `src/server/db/vectors.ts` takes `userId` explicitly, and every statement in it filters on it, subqueries included.
+- **Raw vector SQL lives only in `src/server/db/vectors.ts`.** Model calls go only through `src/server/llm/`: `models.ts` (model IDs and keys), `embed.ts` (`embedText`, `embedTexts`) and `structured.ts` (`generateStructured`). Only `src/server/llm/` imports `@ai-sdk/*`; ESLint's `no-restricted-imports` rule enforces it. Log model errors with `logLlmError()`, never the whole SDK error: it carries the prompt (resume or job text).
 - **Files under any `server/` folder start with `import "server-only"`.**
 - **No barrel `index.ts` files.** Import from the file that defines the thing.
 - **Reuse goes through the owning feature's `server/`.** When a second feature needs something, promote it there (or to `src/server/` if it's infrastructure). Don't copy it.
