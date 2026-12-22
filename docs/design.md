@@ -438,17 +438,21 @@ MCP server with the MCP SDK, signed in as the user.
 
 **JSearch.** `JSearchSource`
 (`src/features/ingestion/server/jsearch/jsearch.source.ts`) calls JSearch's
-`/search` through OpenWeb Ninja (`api.openwebninja.com/jsearch`) with the
+`/search-v2` through OpenWeb Ninja (`api.openwebninja.com/jsearch`) with the
 shared `JSEARCH_API_KEY` in an `x-api-key` header. The free plan must be
 activated on JSearch's page in the OpenWeb Ninja dashboard; until it is, every
 request gets HTTP 403.
 
 - **Only from Search more.** It isn't in `SCHEDULER_SOURCES`.
 - **A known cost per click.** Each search term is searched in every
-  `SearchArea` ("full stack developer in Pomona, CA") and once with
-  `work_from_home=true`, `JSEARCH_PAGES_PER_QUERY` pages each (default 1, one
-  request a page). A click spends terms × (areas + 1) × pages requests: 3 × 4 ×
-  1 = 12 with the defaults and the seeded areas.
+  `SearchArea` ("full stack developer jobs in Pomona") and once with
+  `work_from_home=true`. Each search is one request for
+  `JSEARCH_PAGES_PER_QUERY` pages (default 1, at most 20) and costs one credit a
+  page. A click spends terms × (areas + 1) × pages credits: 3 × 4 × 1 = 12 with
+  the defaults and the seeded areas.
+- **Radius.** A search in an area sends its `radiusMiles` as `radius`, in
+  kilometers (50 miles is 80). Google for Jobs treats it as a hint, not a hard
+  limit. Remote searches send none.
 - **Terms.** Every resume's `searchTerms`, deduplicated ignoring case. Until
   resumes exist (sc-189), `JSEARCH_DEFAULT_QUERIES`.
 - **`date_posted`.** The first run asks for the past week. Later runs ask for
@@ -467,7 +471,7 @@ request gets HTTP 403.
   publisher. Description, apply link and coordinates are kept as given.
   Employment type comes from the `job_employment_types` codes (contract beats
   full time), falling back to the display text. Salary text is kept only per
-  year or per hour; `/search` sends no currency, so it's taken as USD. A job
+  year or per hour; `/search-v2` sends no currency, so it's taken as USD. A job
   two searches return is saved once.
 
 ## 7. Matching

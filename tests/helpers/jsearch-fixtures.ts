@@ -1,7 +1,7 @@
-// Halibut: JSearch /search responses shaped like OpenWeb Ninja returns them.
+// Halibut: JSearch /search-v2 responses shaped like OpenWeb Ninja returns them.
 // Invented values only: no real posting, company or URL.
 
-/** One job as /search returns it; loose so tests can break it on purpose. */
+/** One job as /search-v2 returns it; loose so tests can break it on purpose. */
 export type JSearchJobFixture = Record<string, unknown>;
 
 /**
@@ -41,7 +41,7 @@ export function jsearchJob(
 }
 
 /**
- * One /search response.
+ * One /search-v2 response.
  *
  * @param jobs - The page's jobs.
  * @returns The response body.
@@ -51,6 +51,6 @@ export function jsearchResponse(jobs: JSearchJobFixture[]) {
     status: "OK",
     request_id: "example-request",
     parameters: {},
-    data: jobs,
+    data: { jobs, cursor: "example-cursor" },
   };
 }

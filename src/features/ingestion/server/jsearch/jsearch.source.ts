@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { SearchArea } from "@generated/prisma/client";
+
 import {
   JSearchJob,
   JSearchResponse,
@@ -19,7 +21,10 @@ import { messages } from "@/lib/messages";
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 
-const SEARCH_PATH = "/search";
+/** JSearch takes the radius in kilometers. */
+const KM_PER_MILE = 1.609344;
+
+const SEARCH_PATH = "/search-v2";
 const KEY_HEADER = "x-api-key";
 const TOO_MANY_REQUESTS = 429;
 const USD = "USD";
@@ -58,16 +63,19 @@ export type JSearchSourceSettings = {
   country: string;
 };
 
-/** What one run searches: the resumes' terms and the search areas' labels. */
-export type JSearchSearchInputs = { terms: string[]; areas: string[] };
+/** What one run searches: the resumes' terms and the search areas. */
+export type JSearchSearchInputs = {
+  terms: string[];
+  areas: Pick<SearchArea, "label" | "radiusMiles">[];
+};
 
-/** One search to send, before paging. */
-type Search = { query: string; remote: boolean };
+/** One search to send; a remote one has no radius. */
+type Search = { query: string; radiusMiles: number | null; remote: boolean };
 
 /**
  * JSearch, through OpenWeb Ninja. Searches each term in each search area and
  * once remote, a fixed number of pages each, so a run spends a known number
- * of requests. Runs only from Search more.
+ * of credits. Runs only from Search more.
  */
 export class JSearchSource implements JobSource {
   readonly kind = "jsearch" as const;
@@ -105,12 +113,10 @@ export class JSearchSource implements JobSource {
 
     try {
       for (const search of await this.searches()) {
-        for (let page = 1; page <= this.settings.pagesPerQuery; page++) {
-          const found = await this.request(apiKey, search, page, datePosted);
+        const found = await this.request(apiKey, search, datePosted);
 
-          for (const job of found)
-            if (!jobs.has(job.job_id)) jobs.set(job.job_id, job);
-        }
+        for (const job of found)
+          if (!jobs.has(job.job_id)) jobs.set(job.job_id, job);
       }
     } catch (error) {
       // Stop at the first failure (a 429 or outage fails the rest too), but
@@ -130,8 +136,12 @@ export class JSearchSource implements JobSource {
     const queries = unique.length > 0 ? unique : this.settings.defaultQueries;
 
     return queries.flatMap((term) => [
-      ...areas.map((area) => ({ query: `${term} in ${area}`, remote: false })),
-      { query: term, remote: true },
+      ...areas.map(({ label, radiusMiles }) => ({
+        query: `${term} jobs in ${label}`,
+        radiusMiles,
+        remote: false,
+      })),
+      { query: term, radiusMiles: null, remote: true },
     ]);
   }
 
@@ -153,16 +163,20 @@ export class JSearchSource implements JobSource {
   private async request(
     apiKey: string,
     search: Search,
-    page: number,
     datePosted: string,
   ): Promise<JSearchJob[]> {
     const url = new URL(`${this.settings.apiUrl}${SEARCH_PATH}`);
 
     url.searchParams.set("query", search.query);
-    url.searchParams.set("page", String(page));
-    url.searchParams.set("num_pages", "1");
+    url.searchParams.set("num_pages", String(this.settings.pagesPerQuery));
     url.searchParams.set("country", this.settings.country);
     url.searchParams.set("date_posted", datePosted);
+
+    if (search.radiusMiles !== null)
+      url.searchParams.set(
+        "radius",
+        String(Math.round(search.radiusMiles * KM_PER_MILE)),
+      );
 
     if (search.remote) url.searchParams.set("work_from_home", "true");
 
@@ -191,7 +205,7 @@ export class JSearchSource implements JobSource {
       throw new Error(messages.jsearch.requestFailed);
     }
 
-    return body.data.data.flatMap((raw) => {
+    return body.data.data.jobs.flatMap((raw) => {
       const parsed = JSearchJob.safeParse(raw);
 
       return parsed.success ? [parsed.data] : [];
@@ -265,7 +279,7 @@ function locationOf(job: JSearchJob): string | null {
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
-// Per year or per hour, in USD; /search sends no currency, so none means USD.
+// Per year or per hour, in USD; /search-v2 sends no currency, so none means USD.
 function jsearchSalaryText(job: JSearchJob): string | null {
   const period = SALARY_PERIODS[job.job_salary_period?.toUpperCase() ?? ""];
   const currency = job.job_salary_currency;
