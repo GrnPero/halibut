@@ -32,6 +32,11 @@ const SETTINGS: JSearchSourceSettings = {
 
 const NO_INPUTS: JSearchSearchInputs = { terms: [], areas: [] };
 
+const POMONA = { label: "Pomona, CA", radiusMiles: 50 };
+const AREA_A = { label: "A", radiusMiles: 50 };
+const AREA_B = { label: "B", radiusMiles: 50 };
+const AREA_C = { label: "C", radiusMiles: 50 };
+
 /**
  * A fake fetch that answers every request with the given jobs, or a status.
  *
@@ -219,7 +224,7 @@ describe("JSearchSource mapping", () => {
 
     const listings = await sourceWith(fetchFn, {
       terms: [],
-      areas: ["Pomona, CA"],
+      areas: [POMONA],
     }).fetch({ since: null });
 
     expect(fetchFn).toHaveBeenCalledTimes(2);
@@ -240,16 +245,22 @@ describe("JSearchSource requests", () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  test("spends terms × (areas + remote) × pages requests", async () => {
+  test("sends one request per search, asking for every page at once", async () => {
     const fetchFn = fakeFetch();
 
     await sourceWith(
       fetchFn,
-      { terms: ["laravel developer", "react developer"], areas: ["A", "B"] },
+      {
+        terms: ["laravel developer", "react developer"],
+        areas: [AREA_A, AREA_B],
+      },
       { pagesPerQuery: 3 },
     ).fetch({ since: null });
 
-    expect(fetchFn).toHaveBeenCalledTimes(2 * (2 + 1) * 3);
+    expect(fetchFn).toHaveBeenCalledTimes(2 * (2 + 1));
+
+    for (const url of requestedUrls(fetchFn))
+      expect(url.searchParams.get("num_pages")).toBe("3");
   });
 
   test("searches each term in each area, plus remote, with the key header", async () => {
@@ -257,17 +268,17 @@ describe("JSearchSource requests", () => {
 
     await sourceWith(fetchFn, {
       terms: ["laravel developer"],
-      areas: ["Pomona, CA"],
+      areas: [POMONA],
     }).fetch({ since: null });
 
     const [local, remote] = requestedUrls(fetchFn);
 
-    expect(local.origin + local.pathname).toBe(`${API_URL}/search`);
+    expect(local.origin + local.pathname).toBe(`${API_URL}/search-v2`);
     expect(local.searchParams.get("query")).toBe(
-      "laravel developer in Pomona, CA",
+      "laravel developer jobs in Pomona, CA",
     );
     expect(local.searchParams.get("work_from_home")).toBeNull();
-    expect(local.searchParams.get("page")).toBe("1");
+    expect(local.searchParams.get("page")).toBeNull();
     expect(local.searchParams.get("num_pages")).toBe("1");
     expect(local.searchParams.get("country")).toBe(SETTINGS.country);
 
@@ -279,16 +290,17 @@ describe("JSearchSource requests", () => {
     expect(new Headers(init?.headers).get("x-api-key")).toBe(TEST_KEY);
   });
 
-  test("pages count up from 1", async () => {
+  test("a local search sends its area's radius in km; a remote one sends none", async () => {
     const fetchFn = fakeFetch();
 
-    await sourceWith(fetchFn, NO_INPUTS, { pagesPerQuery: 2 }).fetch({
-      since: null,
-    });
+    await sourceWith(fetchFn, {
+      terms: ["laravel developer"],
+      areas: [POMONA, { label: "Ontario, CA", radiusMiles: 10 }],
+    }).fetch({ since: null });
 
     expect(
-      requestedUrls(fetchFn).map((u) => u.searchParams.get("page")),
-    ).toEqual(["1", "2"]);
+      requestedUrls(fetchFn).map((u) => u.searchParams.get("radius")),
+    ).toEqual(["80", "16", null]);
   });
 
   test("falls back to the default terms when no resume has any", async () => {
@@ -356,12 +368,12 @@ describe("JSearchSource requests", () => {
     await expect(run).rejects.toThrow(messages.jsearch.quotaReached);
   });
 
-  test("a 429 after some pages keeps those jobs and stops requesting", async () => {
+  test("a 429 after some searches keeps those jobs and stops requesting", async () => {
     const fetchFn = failingAfter(2, 429);
 
     const run = sourceWith(fetchFn, {
       terms: ["laravel developer"],
-      areas: ["A", "B", "C"],
+      areas: [AREA_A, AREA_B, AREA_C],
     }).fetch({ since: null });
 
     await expect(run).rejects.toThrow(PartialFetchError);

@@ -3,7 +3,10 @@
 import type { User } from "@generated/prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { latestRunsBySource } from "@/features/ingestion/server/queries";
+import {
+  jsearchSearchInputs,
+  latestRunsBySource,
+} from "@/features/ingestion/server/queries";
 import { RunStatus, type SourceKind } from "@/lib/enums";
 import { scopeToUser } from "@/server/db/scope/scoped-client";
 import { createTestUser, testPrisma } from "@tests/helpers/db";
@@ -43,6 +46,31 @@ async function run(
     },
   });
 }
+
+describe("jsearchSearchInputs", () => {
+  it("returns this user's area labels and radii", async () => {
+    const other = await createTestUser();
+    const center = { latitude: 34.06, longitude: -117.75 };
+
+    await testPrisma.searchArea.createMany({
+      data: [
+        { ...center, userId: user.id, label: "Pomona", radiusMiles: 50 },
+        { ...center, userId: user.id, label: "Ontario", radiusMiles: 10 },
+        { ...center, userId: other.id, label: "Theirs", radiusMiles: 25 },
+      ],
+    });
+
+    expect(await jsearchSearchInputs(scopeToUser(testPrisma, user.id))).toEqual(
+      {
+        terms: [],
+        areas: [
+          { label: "Ontario", radiusMiles: 10 },
+          { label: "Pomona", radiusMiles: 50 },
+        ],
+      },
+    );
+  });
+});
 
 describe("latestRunsBySource", () => {
   it("returns nothing before any run", async () => {

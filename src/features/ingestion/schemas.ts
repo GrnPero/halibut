@@ -91,7 +91,7 @@ const optional = <T extends z.ZodType>(schema: T) =>
   schema.nullish().catch(null);
 
 /**
- * One job from JSearch's /search, with only the fields Halibut uses. A job
+ * One job from JSearch's /search-v2, with only the fields Halibut uses. A job
  * without an ID, title or employer is skipped.
  */
 export const JSearchJob = z.object({
@@ -115,7 +115,7 @@ export const JSearchJob = z.object({
   job_employment_types: optional(z.array(z.string())),
   job_min_salary: optional(z.number()),
   job_max_salary: optional(z.number()),
-  // /search doesn't send it today; read in case it comes back.
+  // /search-v2 doesn't send it today; read in case it comes back.
   job_salary_currency: optional(z.string()),
   // YEAR, HOUR, MONTH, ...
   job_salary_period: optional(z.string()),
@@ -124,7 +124,7 @@ export const JSearchJob = z.object({
 /** A job that passed `JSearchJob`. */
 export type JSearchJob = z.infer<typeof JSearchJob>;
 
-/** One /search response; each job is parsed on its own so a bad one is skipped. */
+/** One /search-v2 response; each job is parsed on its own so a bad one is skipped. */
 export const JSearchResponse = z.object({
-  data: z.array(z.unknown()),
+  data: z.object({ jobs: z.array(z.unknown()) }),
 });

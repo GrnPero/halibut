@@ -241,7 +241,7 @@ model Application {
 }
 
 // ---------- SearchArea: your home bases for the radius filter ----------
-// Seeded with Pomona, Los Angeles and Redlands; editable from the UI.
+// Seeded with Pomona, CA and Anaheim, CA; editable from the UI.
 // Dropdown order: the default area first, then the rest alphabetically.
 // Only one area should be the default; the app enforces that when you set it.
 

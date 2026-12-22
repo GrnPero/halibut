@@ -2,7 +2,7 @@
 //
 // Seeds data for one existing user; it does not create users.
 //
-// 1. Creates the three starting search areas.
+// 1. Creates the two starting search areas.
 // 2. Saves the evaluation framework as a Framework row.
 //
 // Safe to re-run. A search area that already exists (matched by label) is left
@@ -13,27 +13,23 @@ import { readFileSync } from "node:fs";
 
 import type { PrismaClient } from "../generated/prisma/client";
 
-/** The starting search areas. Approximate city centers, close enough for a 50-mile radius. */
+/**
+ * The starting search areas, at approximate city centers. Anaheim's radius is
+ * small on purpose: a wide search there would fill up with Los Angeles jobs.
+ */
 export const SEARCH_AREAS = [
   {
-    label: "Pomona",
+    label: "Pomona, CA",
     latitude: 34.0551,
     longitude: -117.75,
     radiusMiles: 50,
     isDefault: true,
   },
   {
-    label: "Los Angeles",
-    latitude: 34.0522,
-    longitude: -118.2437,
-    radiusMiles: 50,
-    isDefault: false,
-  },
-  {
-    label: "Redlands",
-    latitude: 34.0556,
-    longitude: -117.1825,
-    radiusMiles: 50,
+    label: "Anaheim, CA",
+    latitude: 33.8366,
+    longitude: -117.9143,
+    radiusMiles: 6,
     isDefault: false,
   },
 ];

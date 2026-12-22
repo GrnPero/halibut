@@ -3,7 +3,7 @@
 // Seeds data for one existing user, named by SEED_USER_EMAIL in .env. Create
 // that account first; the seed does not create users.
 //
-// 1. Creates the three starting search areas.
+// 1. Creates the two starting search areas.
 // 2. Saves your evaluation framework as the first Framework row.
 //
 // Safe to re-run. A search area that already exists (matched by label) is left

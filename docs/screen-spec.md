@@ -141,7 +141,7 @@ Links the job sources that need the user's own login.
 These have data behind them in the schema but no screen yet. None of them change the schema.
 
 5. **Show hidden jobs:** a toggle on Jobs that shows jobs hidden by the hard filters or by Not interested, with the reason on each. It's the only way to undo a Not interested.
-6. **Home-base picker:** where on Jobs to pick Pomona, Los Angeles or Redlands and the radius, and where to add or edit home bases.
+6. **Home-base picker:** where on Jobs to pick Pomona, CA or Anaheim, CA and the radius, and where to add or edit home bases.
 7. **Last fetched:** a line near Search more showing when each source last ran and whether it failed.
 8. **Paste a job description:** a way to add the description in the Job Detail modal for jobs that arrive without one (mostly from alert emails).
 9. **Search terms on resume upload:** a field in the Upload Resume modal showing the suggested search terms, editable before saving.

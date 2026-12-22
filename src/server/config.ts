@@ -120,7 +120,7 @@ const larajobs = {
 };
 
 // JSearch, through OpenWeb Ninja. Each Search more spends
-// terms × (search areas + remote) × pagesPerQuery requests.
+// terms × (search areas + remote) × pagesPerQuery credits.
 const jsearch = {
   apiUrl: urlFromEnv("JSEARCH_API_URL", "https://api.openwebninja.com/jsearch"),
   // One shared key for every user; null fails the JSearch run.
@@ -131,7 +131,7 @@ const jsearch = {
     "laravel developer",
     "ai full stack developer",
   ]),
-  // Each page is one request of about 10 jobs.
+  // Each page is up to 10 jobs and costs one credit; JSearch allows 20 at most.
   pagesPerQuery: positiveIntFromEnv("JSEARCH_PAGES_PER_QUERY", 1),
   // date_posted on the first run, before any run succeeded.
   firstRunDatePosted: "week",
