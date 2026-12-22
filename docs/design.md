@@ -43,7 +43,7 @@ It has two purposes:
 - Evaluate a job against the framework when it is opened, and keep the result.
 - Track applications with the same columns as the sheet, with a one-time import
   and a CSV export.
-- Filter by distance from a home base (Pomona, Los Angeles, Redlands) and show
+- Filter by distance from a home base (Pomona, CA or Anaheim, CA) and show
   remote jobs.
 
 **Non-goals for V1**
@@ -445,14 +445,16 @@ request gets HTTP 403.
 
 - **Only from Search more.** It isn't in `SCHEDULER_SOURCES`.
 - **A known cost per click.** Each search term is searched in every
-  `SearchArea` ("full stack developer jobs in Pomona") and once with
+  `SearchArea` ("full stack developer jobs in Pomona, CA") and once with
   `work_from_home=true`. Each search is one request for
   `JSEARCH_PAGES_PER_QUERY` pages (default 1, at most 20) and costs one credit a
-  page. A click spends terms × (areas + 1) × pages credits: 3 × 4 × 1 = 12 with
+  page. A click spends terms × (areas + 1) × pages credits: 3 × 3 × 1 = 9 with
   the defaults and the seeded areas.
 - **Radius.** A search in an area sends its `radiusMiles` as `radius`, in
   kilometers (50 miles is 80). Google for Jobs treats it as a hint, not a hard
-  limit. Remote searches send none.
+  limit. Remote searches send none. Pomona's 50 miles reach Los Angeles and
+  Orange County, but Los Angeles jobs fill the page, so Anaheim is searched too,
+  with a 6-mile radius to favor Orange County.
 - **Terms.** Every resume's `searchTerms`, deduplicated ignoring case. Until
   resumes exist (sc-189), `JSEARCH_DEFAULT_QUERIES`.
 - **`date_posted`.** The first run asks for the past week. Later runs ask for
@@ -579,7 +581,7 @@ Eleven Halibut tables, plus Better Auth's four (section 4). `Job` is the center.
 | `Evaluation`       | The framework verdict for a job                                      | Saved so it is not paid for twice                                                      |
 | `Framework`        | Your evaluation framework and salary thresholds, one row per version | Keeps them out of the public repo and versions them; the newest row is active          |
 | `Application`      | The Applications 2026 sheet tab                                      | Tracking, and the export back to Sheets                                                |
-| `SearchArea`       | Home bases for the radius filter                                     | Pomona, Los Angeles, Redlands; editable                                                |
+| `SearchArea`       | Home bases for the radius filter                                     | Pomona, CA and Anaheim, CA; editable                                                   |
 | `IngestRun`        | A log line per fetch                                                 | Shows when a source broke and what each run found                                      |
 | `ProcessedEmail`   | Which alert emails are already handled                               | So no email is processed, or paid for, twice                                           |
 | `SourceConnection` | A user's OAuth link to a job source (Larajobs), tokens encrypted     | Larajobs' OAuth gives no email or account ID, so Better Auth's `Account` can't hold it |
@@ -864,7 +866,7 @@ Describes the repo after the pull request that adds this document (branch
 | Models                    | `src/server/llm/` makes every model call through the Vercel AI SDK 7 (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/openai`): `models.ts`, `embed.ts`, `structured.ts` and `errors.ts`. ESLint blocks `@ai-sdk/*` imports elsewhere                                                                                                                                                                                                                                                                                                                                                                                               |
 | Validation and evaluation | `src/lib/enums.ts` and `src/features/evaluation/schemas.ts`, using `zod`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | Config                    | `src/server/config.ts` holds tunable values read from env vars with defaults: the password length limits, the sign-in throttle limits, hours per year for hourly pay, the stale-run limit, the Larajobs and JSearch settings (`LARAJOBS_*`, `JSEARCH_*`), and the model IDs and limits (`LLM_*`, `EMBEDDING_*`, `CLASSIFY_*`)                                                                                                                                                                                                                                                                                           |
-| Seed                      | `prisma/seed.ts` reads `.env` and calls `runSeed()` in `prisma/seeder.ts`: three search areas and the first framework version, for the account in `SEED_USER_EMAIL`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Seed                      | `prisma/seed.ts` reads `.env` and calls `runSeed()` in `prisma/seeder.ts`: two search areas and the first framework version, for the account in `SEED_USER_EMAIL`                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Integration tests         | `npm run test:integration` runs `tests/integration/*.integration.test.ts` with `vitest.integration.config.mts` against `halibut_test` (`DATABASE_URL_TEST`). The global setup refuses any database not named `*_test` and runs `prisma migrate deploy`; `truncateAll()` empties the tables before each test. CI runs them in an `integration` job with a pgvector service                                                                                                                                                                                                                                               |
 | Framework                 | `prompts/job-evaluation-framework.example.md` is committed. Your own `prompts/job-evaluation-framework.md` is ignored by git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Migrations                | `prisma/migrations/*_init/migration.sql` creates the `vector` extension, then every table. `npm run db:up`, `db:migrate`, `db:seed`, `db:reset` and `db:studio` wrap Docker Compose and the Prisma CLI                                                                                                                                                                                                                                                                                                                                                                                                                  |
