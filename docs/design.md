@@ -323,8 +323,8 @@ Each fetch does this for each source:
    rules are `classifyRole()` in `src/features/ingestion/server/classify.ts`:
    keyword patterns over the normalized title, matching role words ("full
    stack", "backend", "ios", "devops"), not stack names. When no rule matches,
-   or rules for two categories match, it returns no category and the job is
-   saved as `unknown` until the Haiku fallback exists. A full-stack match
+   or rules for two categories match, it returns no category and Haiku picks one
+   (see "Model calls" below). A full-stack match
    covers backend and frontend matches, so it isn't a conflict, and
    "Frontend/Backend" counts as full stack whatever joins the two halves.
    Stack names like React Native or Flutter count as mobile only when no role
@@ -345,10 +345,29 @@ Each fetch does this for each source:
    daily pay is left unparsed, since `SalaryPeriod` holds only year and hour.
 9. **Apply hard filters.** Set `Job.passedHardFilters` and `Job.filterReasons`.
    Failing jobs are hidden, never deleted.
-10. **Embed.** If the job has a description, request its embedding and store it
-    in `Job.embedding`.
-11. **Finish the run.** Record `fetched`, `inserted` and `duplicates`, and set
-    the status to `succeeded`, or to `failed` with the error message.
+10. **Embed.** Once a source's listings are saved, embed its new jobs that have
+    a description and store the vectors in `Job.embedding`.
+11. **Finish the run.** Record `fetched`, `inserted`, `duplicates` and
+    `embeddingsMissed`, and set the status to `succeeded`, or to `failed` with
+    the error message.
+
+**Model calls.** A model failure never fails a run, and jobs already in the
+pool are never sent to a model. Both steps log only the error's name, status
+and message, never the job text.
+
+- **Roles.** `classifyRoleWithModel()` sends Haiku the title and the start of
+  the description (`CLASSIFY_MAX_CHARS`, default 4,000). It can answer any
+  category except `unknown`, which means "not classified yet"; `other` covers
+  the rest. `RoleClassificationService` allows `CLASSIFY_MAX_PER_RUN` calls
+  (default 50) per Search more click, across all sources. A failed call, such
+  as an empty balance, ends the calls for that click; an answer outside the
+  list only leaves that job `unknown`. `npm run jobs:classify` retries
+  `unknown` jobs, newest first, within the same limit per account.
+- **Embeddings.** `JobEmbeddingService` embeds in batches
+  (`EMBEDDING_BATCH_SIZE`, default 100), trims each description to
+  `EMBEDDING_MAX_CHARS` (default 20,000), and stops at the first failure. The
+  jobs it missed are counted on the run, and `npm run jobs:embed` embeds every
+  job still missing a vector.
 
 **How each source identifies a listing** (`JobSighting.externalId`):
 
@@ -628,7 +647,8 @@ IDs. Two users can hold the same values without colliding.
   must unset the user's old one in the same transaction.
 - **Enum values.** Parse with the Zod enum before every write.
 - **Classify once.** `Job.roleCategory` is set when the job is created and not
-  touched by later fetches.
+  touched by later fetches. Only `npm run jobs:classify` fills in a job still
+  marked `unknown`.
 - **Hidden, not deleted.** A job that fails the hard filters, or that is
   marked Not interested (`Job.dismissedAt`), stays in the database and is
   left out of every resume tab.
@@ -837,8 +857,9 @@ Describes the repo after the pull request that adds this document (branch
 | Schema                    | `prisma/schema.prisma` has the eleven Halibut models and Better Auth's four. The client is generated to `generated/prisma` at the repo root, which is ignored by git, and imported as `@generated/prisma/client`                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Auth                      | `better-auth` 1.7.25 (pinned exactly, with `@better-auth/core`), configured in `src/server/auth.ts` (section 4) and served at `/api/auth/*`. Accounts come from `npm run user:create` (`scripts/user-create.ts` → `AccountService`). Failed sign-ins are throttled with `rate-limiter-flexible` 11.4.1 (pinned exactly; in-memory store)                                                                                                                                                                                                                                                                                |
 | Job sources               | `@modelcontextprotocol/sdk` reads Larajobs' MCP server (section 6). Its OAuth tokens live in `SourceConnection`, encrypted with Better Auth's secret                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Models                    | `src/server/llm/` makes every model call through the Vercel AI SDK 7 (`ai`, `@ai-sdk/anthropic`, `@ai-sdk/openai`): `models.ts`, `embed.ts`, `structured.ts` and `errors.ts`. ESLint blocks `@ai-sdk/*` imports elsewhere                                                                                                                                                                                                                                                                                                                                                                                               |
 | Validation and evaluation | `src/lib/enums.ts` and `src/features/evaluation/schemas.ts`, using `zod`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Config                    | `src/server/config.ts` holds tunable values read from env vars with defaults: the password length limits, the sign-in throttle limits, hours per year for hourly pay, the stale-run limit, and the Larajobs settings (`LARAJOBS_*`)                                                                                                                                                                                                                                                                                                                                                                                     |
+| Config                    | `src/server/config.ts` holds tunable values read from env vars with defaults: the password length limits, the sign-in throttle limits, hours per year for hourly pay, the stale-run limit, the Larajobs and JSearch settings (`LARAJOBS_*`, `JSEARCH_*`), and the model IDs and limits (`LLM_*`, `EMBEDDING_*`, `CLASSIFY_*`)                                                                                                                                                                                                                                                                                           |
 | Seed                      | `prisma/seed.ts` reads `.env` and calls `runSeed()` in `prisma/seeder.ts`: three search areas and the first framework version, for the account in `SEED_USER_EMAIL`                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Integration tests         | `npm run test:integration` runs `tests/integration/*.integration.test.ts` with `vitest.integration.config.mts` against `halibut_test` (`DATABASE_URL_TEST`). The global setup refuses any database not named `*_test` and runs `prisma migrate deploy`; `truncateAll()` empties the tables before each test. CI runs them in an `integration` job with a pgvector service                                                                                                                                                                                                                                               |
 | Framework                 | `prompts/job-evaluation-framework.example.md` is committed. Your own `prompts/job-evaluation-framework.md` is ignored by git                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -849,12 +870,11 @@ Describes the repo after the pull request that adds this document (branch
 
 ### Not in the repo yet
 
-| Item                                                                                                    | Needed for                                 |
-| ------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| The Vercel AI SDK (`ai`), its Anthropic provider, and `@ai-sdk/openai` for embeddings                   | The evaluation, email parsing and matching |
-| `concurrently` and a scheduler library                                                                  | Running the worker next to the app         |
-| A Gmail API client, and PDF and DOCX text extraction                                                    | Gmail alerts, resume uploads               |
-| A Google Cloud project with the Gmail and Geocoding APIs turned on, and a billing account for Geocoding | Gmail alerts and distances                 |
+| Item                                                                                                    | Needed for                         |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `concurrently` and a scheduler library                                                                  | Running the worker next to the app |
+| A Gmail API client, and PDF and DOCX text extraction                                                    | Gmail alerts, resume uploads       |
+| A Google Cloud project with the Gmail and Geocoding APIs turned on, and a billing account for Geocoding | Gmail alerts and distances         |
 
 ### The repo is public
 
@@ -930,8 +950,9 @@ lists them and the API keys.
 
 **Not checked:**
 
-- **Every outside service:** JSearch, Gmail, Claude and the embeddings
-  provider. No code calls them yet.
+- **Claude and OpenAI:** the automated tests use fake models and never call
+  either one.
+- **Gmail and geocoding:** no code calls them yet.
 
 ## 15. Risks and known limits
 
@@ -946,7 +967,7 @@ lists them and the API keys.
 | Google's seven-day token limit                        | In Testing status, Gmail stops working a week after each user connects                | A "Reconnect Gmail" prompt; or publish the Google project, after checking what verification it needs                                                                                |
 | A query without a `userId` filter                     | One user sees another's data                                                          | `getDb()`'s scoped client adds `userId` to every query; a lint rule bans the plain client; two-user integration tests                                                               |
 | Better Auth's internal adapter                        | The account-creation command uses an internal API that can change between versions    | Re-test account creation after upgrading Better Auth                                                                                                                                |
-| LLM cost                                              | One Opus call per job evaluated                                                       | Save every evaluation; evaluate on open, not in bulk                                                                                                                                |
+| LLM cost                                              | One Opus call per job evaluated; Haiku and embedding calls on each fetch              | Save every evaluation; evaluate on open, not in bulk. Haiku calls are capped per click. With no credit left, jobs are still saved, without a role or an embedding                   |
 | Prisma 7 and vectors                                  | Embedding reads and writes are raw SQL                                                | Keep them in one small module                                                                                                                                                       |
 | Nothing fetches on startup or while the app is closed | The list can be stale when the app is opened                                          | Show when the last fetch ran, next to Search more                                                                                                                                   |
 | Resume tabs                                           | Three similar resumes will rank many of the same jobs near the top                    | Expected; they differ most on Python-heavy or Next.js-heavy postings                                                                                                                |

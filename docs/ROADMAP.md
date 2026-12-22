@@ -1,6 +1,6 @@
 # Halibut roadmap
 
-As of 2026-12-18. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same story list. This file is the summary and the planned order.
+As of 2026-12-21. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same story list. This file is the summary and the planned order.
 
 ## Stories
 
@@ -54,11 +54,11 @@ Pick up the first open story, top to bottom. Each story is one branch and one PR
 
 ### 6. Resumes and ranking
 
-- [ ] sc-186: LLM layer: embed jobs and classify ambiguous titles
+- [x] sc-186: LLM layer: embed jobs and classify ambiguous titles (PR #22)
   - P1: LLM layer (Vercel AI SDK, model config, embed helpers)
   - P2: vector module
   - P3: embed jobs during ingestion + `jobs:embed` backfill
-  - P4: Haiku fallback for ambiguous titles
+  - P4: Haiku fallback for ambiguous titles + `jobs:classify`
 - [ ] sc-189: upload resumes and rank the job list by them, after sc-186
   - P1: resume text extraction (PDF, DOCX)
   - P2: Upload Resume modal + primary resume

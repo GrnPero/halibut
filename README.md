@@ -18,7 +18,7 @@ The full design is in [`docs/design.md`](docs/design.md), the screens in [`docs/
 
 ## Stack
 
-Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 with pgvector in Docker, Prisma 7 with the `pg` driver adapter, Better Auth, the MCP SDK (for Larajobs), the Vercel AI SDK with Claude and OpenAI (planned), and Zod.
+Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS 4, shadcn/ui, PostgreSQL 16 with pgvector in Docker, Prisma 7 with the `pg` driver adapter, Better Auth, the MCP SDK (for Larajobs), the Vercel AI SDK with Claude and OpenAI, and Zod.
 
 ## Layout
 
@@ -27,9 +27,9 @@ src/
   app/                    routes only: pages, layouts, Server Actions, Route Handlers
   features/<feature>/     components/, server/ (services and queries), schemas.ts, tests
   components/             ui/ (shadcn/ui, as the CLI writes it) and layout/ (nav, page header)
-  server/                 shared infrastructure: db, auth, session, config
+  server/                 shared infrastructure: db, llm, auth, session, config
   lib/                    enums.ts, messages.ts (user-facing text), utils.ts
-scripts/        CLI commands run with tsx (user:create, larajobs:probe)
+scripts/        CLI commands run with tsx (user:create, jobs:embed, jobs:classify, larajobs:probe)
 tests/          Vitest setup, shared fixtures and DB helpers, and integration/ (unit tests sit next to the code)
 prisma/         schema.prisma, seed.ts (entry) and seeder.ts (the steps); migrations land here
 prompts/        job-evaluation-framework.example.md (your real one is git-ignored)
@@ -44,7 +44,7 @@ Each feature gets its own folder in `src/features/<feature>`. `src/app` holds on
 - Node 22.22.2 or later 22.x, Node 24.15 or later 24.x, or Node 26+ (`.nvmrc` pins 22)
 - Docker (for Postgres with pgvector)
 - A Larajobs account, linked from the app's Account page
-- API keys, as features land: Anthropic (evaluation), OpenAI (embeddings), JSearch (paid job search, through OpenWeb Ninja: activate the free plan on JSearch's page first), and a Google Cloud project for Gmail and geocoding. `.env.example` lists them.
+- API keys, as features land: Anthropic (role classification now, evaluation later), OpenAI (embeddings), JSearch (paid job search, through OpenWeb Ninja: activate the free plan on JSearch's page first), and a Google Cloud project for Gmail and geocoding. `.env.example` lists them.
 
 ## Run locally
 
@@ -75,6 +75,13 @@ npm run dev                   # http://localhost:3000
 ```
 
 Sign in, open **Account** and click **Link Larajobs** to sign in to Larajobs. Then **Search more** on the Jobs page fetches its jobs. Nothing is fetched until you click it.
+
+Without the Anthropic or OpenAI key, jobs are still saved, but vague titles keep the role `unknown` and jobs have no embedding to rank by. Fill them in later with:
+
+```sh
+npm run jobs:classify -- --all   # or --email you@example.com
+npm run jobs:embed -- --all
+```
 
 ### See the data
 
