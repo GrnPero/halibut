@@ -879,7 +879,7 @@ Describes the repo after the pull request that adds this document (branch
 | Item                                                                                                    | Needed for                         |
 | ------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | `concurrently` and a scheduler library                                                                  | Running the worker next to the app |
-| A Gmail API client, and PDF and DOCX text extraction                                                    | Gmail alerts, resume uploads       |
+| A Gmail API client                                                                                      | Gmail alerts                       |
 | A Google Cloud project with the Gmail and Geocoding APIs turned on, and a billing account for Geocoding | Gmail alerts and distances         |
 
 ### The repo is public
