@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 
 import { JobRow } from "@/features/jobs/components/job-row";
@@ -21,10 +22,10 @@ function job(overrides: Partial<JobListItem> = {}): JobListItem {
   };
 }
 
-function renderRow(item: JobListItem) {
+function renderRow(item: JobListItem, matchScore?: number) {
   return render(
     <ul>
-      <JobRow job={item} />
+      <JobRow job={item} matchScore={matchScore} />
     </ul>,
   );
 }
@@ -83,5 +84,33 @@ describe("JobRow", () => {
     renderRow(job({ postedAt: null }));
 
     expect(screen.queryByText(/Posted/)).not.toBeInTheDocument();
+  });
+
+  test.each([
+    [0.876, 88],
+    [1, 100],
+    // Cosine similarity can be just over 1 or below 0.
+    [1.0000001, 100],
+    [-0.2, 0],
+  ])("shows a match score of %d as %d percent", (score, percent) => {
+    renderRow(job(), score);
+
+    expect(screen.getByText(messages.jobs.match(percent))).toBeInTheDocument();
+  });
+
+  test("explains the score in a tooltip", async () => {
+    renderRow(job(), 0.5);
+
+    await userEvent.setup().hover(screen.getByText(messages.jobs.match(50)));
+
+    expect(
+      await screen.findByText(messages.jobs.matchHint),
+    ).toBeInTheDocument();
+  });
+
+  test("shows no score in an unranked list", () => {
+    renderRow(job());
+
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
   });
 });
