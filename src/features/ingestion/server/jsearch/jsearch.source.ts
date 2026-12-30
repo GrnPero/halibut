@@ -15,6 +15,7 @@ import type {
   FetchContext,
   JobSource,
 } from "@/features/ingestion/server/types";
+import { uniqueTerms } from "@/features/resumes/search-terms";
 import type { EmploymentType, SalaryPeriod } from "@/lib/enums";
 import { messages } from "@/lib/messages";
 
@@ -211,25 +212,6 @@ export class JSearchSource implements JobSource {
       return parsed.success ? [parsed.data] : [];
     });
   }
-}
-
-/**
- * Drops repeated terms, ignoring case and spacing; the first spelling wins.
- *
- * @param terms - The resumes' search terms.
- * @returns Each term once.
- */
-function uniqueTerms(terms: readonly string[]): string[] {
-  const seen = new Map<string, string>();
-
-  for (const term of terms) {
-    const trimmed = term.trim();
-    const key = trimmed.toLowerCase();
-
-    if (trimmed && !seen.has(key)) seen.set(key, trimmed);
-  }
-
-  return [...seen.values()];
 }
 
 /**

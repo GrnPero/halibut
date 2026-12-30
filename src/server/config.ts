@@ -147,6 +147,15 @@ const llm = {
   classifyMaxPerRun: positiveIntFromEnv("CLASSIFY_MAX_PER_RUN", 50),
 } as const;
 
+// Job-search terms Haiku suggests from a resume. Each saved term costs JSearch
+// credits on every Search more.
+const searchTerms = {
+  min: positiveIntFromEnv("SEARCH_TERMS_MIN", 3),
+  max: positiveIntFromEnv("SEARCH_TERMS_MAX", 8),
+  // Characters of the resume sent to the model; more than most resumes have.
+  maxChars: positiveIntFromEnv("SEARCH_TERMS_MAX_CHARS", 12_000),
+};
+
 /** Every tunable value in the app, grouped by area. */
 export const config = {
   app: { origin: appOrigin },
@@ -158,6 +167,7 @@ export const config = {
     // The name is the tab's label, so keep it short.
     nameMaxLength: positiveIntFromEnv("RESUME_NAME_MAX_LENGTH", 40),
   },
+  searchTerms,
   larajobs,
   jsearch,
   llm,

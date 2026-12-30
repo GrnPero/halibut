@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { uniqueTerms } from "@/features/resumes/search-terms";
 import type { ResumeErrorCode } from "@/features/resumes/types";
 import { config } from "@/server/config";
 
@@ -21,17 +22,8 @@ export const uploadResumeSchema = z.object({
     .min(1, code("NAME_REQUIRED"))
     .max(config.resumes.nameMaxLength, code("NAME_TOO_LONG")),
   isPrimary: z.boolean(),
-  searchTerms: z.array(z.string().trim()).transform(uniqueTerms),
+  searchTerms: z.array(z.string()).transform(uniqueTerms),
 });
 
-function uniqueTerms(terms: string[]): string[] {
-  const byKey = new Map<string, string>();
-
-  for (const term of terms) {
-    const key = term.toLowerCase();
-
-    if (term && !byKey.has(key)) byKey.set(key, term);
-  }
-
-  return [...byKey.values()];
-}
+/** Input for suggesting search terms: just the picked file. */
+export const suggestTermsSchema = uploadResumeSchema.pick({ file: true });

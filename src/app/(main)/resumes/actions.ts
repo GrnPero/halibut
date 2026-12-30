@@ -2,15 +2,27 @@
 
 import { revalidatePath } from "next/cache";
 
-import { uploadResumeSchema } from "@/features/resumes/schemas";
+import { jsearchCreditsPerTerm } from "@/features/ingestion/server/queries";
+import {
+  suggestTermsSchema,
+  uploadResumeSchema,
+} from "@/features/resumes/schemas";
 import { resumeErrorCode } from "@/features/resumes/server/errors";
+import {
+  extractResumeText,
+  toResumeFile,
+} from "@/features/resumes/server/extract-text";
 import { ResumeService } from "@/features/resumes/server/resume.service";
+import { suggestSearchTerms } from "@/features/resumes/server/suggest-search-terms";
 import type {
   ResumeErrorCode,
+  SuggestTermsResult,
   UploadResumeResult,
 } from "@/features/resumes/types";
+import { messages } from "@/lib/messages";
 import { getDb } from "@/server/db/session-db";
 import { embedText } from "@/server/llm/embed";
+import { logLlmError } from "@/server/llm/errors";
 import { verifySession } from "@/server/session";
 
 /**
@@ -45,11 +57,7 @@ export async function uploadResume(
 
     const resumeId = await service.create({
       ...fields,
-      file: {
-        name: file.name,
-        type: file.type,
-        bytes: new Uint8Array(await file.arrayBuffer()),
-      },
+      file: await toResumeFile(file),
     });
 
     revalidatePath("/");
@@ -57,5 +65,41 @@ export async function uploadResume(
     return { resumeId, error: null };
   } catch (error) {
     return { resumeId: null, error: resumeErrorCode(error) };
+  }
+}
+
+/**
+ * Suggests search terms for a picked resume, before it's saved. Makes one
+ * small Haiku call and spends no JSearch credits.
+ *
+ * @param form - The picked `file`.
+ * @returns The terms, what each costs per Search more, and any file problem.
+ */
+export async function suggestTerms(
+  form: FormData,
+): Promise<SuggestTermsResult> {
+  const creditsPerTerm = await jsearchCreditsPerTerm(await getDb());
+  const input = suggestTermsSchema.safeParse({ file: form.get("file") });
+
+  if (!input.success)
+    return { terms: [], creditsPerTerm, error: "FILE_REQUIRED" };
+
+  let content: string;
+
+  try {
+    content = await extractResumeText(await toResumeFile(input.data.file));
+  } catch (error) {
+    return { terms: [], creditsPerTerm, error: resumeErrorCode(error) };
+  }
+
+  try {
+    const terms = await suggestSearchTerms(content);
+
+    return { terms, creditsPerTerm, error: null };
+  } catch (error) {
+    // Only a convenience: the user can type terms, or save without any.
+    logLlmError(messages.llm.suggestTermsFailedLog, error);
+
+    return { terms: [], creditsPerTerm, error: null };
   }
 }

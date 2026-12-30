@@ -77,6 +77,7 @@ Application tracking, modeled on the "Applications 2026" Google Sheets tab.
 
 - Opened from the nav button or the "+ Add resume" tab.
 - File picker (PDF/DOCX, 5 MB by default), resume name (its tab's label, unique), **Set as primary** checkbox. The first resume is always the primary.
+- **Search terms:** picking a file suggests 3 to 8, as chips that can be edited, removed or added to. Under them, the most JSearch credits they spend per Search more. If the suggestion fails, the resume can still be saved.
 - If anything fails, nothing is saved: the modal stays open with the file and name, and shows a plain error.
 - On save: the resume is parsed and embedded, and a new tab appears on Home.
 
@@ -145,7 +146,7 @@ These have data behind them in the schema but no screen yet. None of them change
 6. **Home-base picker:** where on Jobs to pick Pomona, CA or Anaheim, CA and the radius, and where to add or edit home bases.
 7. **Last fetched:** a line near Search more showing when each source last ran and whether it failed.
 8. **Paste a job description:** a way to add the description in the Job Detail modal for jobs that arrive without one (mostly from alert emails).
-9. **Search terms on resume upload:** a field in the Upload Resume modal showing the suggested search terms, editable before saving.
+9. **Search terms on resume upload:** done. The Upload Resume modal suggests them, editable before saving.
 10. **Reconnect Gmail:** a prompt when Gmail access expires (about weekly while the Google project is in Testing status).
 
 ---

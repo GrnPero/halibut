@@ -2,7 +2,7 @@ import { signOut } from "@/app/(auth)/actions";
 import { Nav } from "@/components/layout/nav";
 import { config } from "@/server/config";
 
-import { uploadResume } from "./resumes/actions";
+import { suggestTerms, uploadResume } from "./resumes/actions";
 
 /**
  * The app's main layout: the global nav above the page. Each page renders its
@@ -16,7 +16,7 @@ export default function MainLayout({ children }: LayoutProps<"/">) {
     <>
       <Nav
         signOutAction={signOut}
-        uploadResumeAction={uploadResume}
+        resumeActions={{ upload: uploadResume, suggestTerms }}
         uploadLimits={config.resumes}
       />
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-6 py-6">

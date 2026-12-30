@@ -455,8 +455,8 @@ request gets HTTP 403.
   limit. Remote searches send none. Pomona's 50 miles reach Los Angeles and
   Orange County, but Los Angeles jobs fill the page, so Anaheim is searched too,
   with a 6-mile radius to favor Orange County.
-- **Terms.** Every resume's `searchTerms`, deduplicated ignoring case. Until
-  resumes exist (sc-189), `JSEARCH_DEFAULT_QUERIES`.
+- **Terms.** Every resume's `searchTerms`, deduplicated ignoring case. When no
+  resume has any, `JSEARCH_DEFAULT_QUERIES`.
 - **`date_posted`.** The first run asks for the past week. Later runs ask for
   the narrowest window (`today`, `3days`, `week`, `month`, else `all`) that
   covers the time since the last successful run plus `JSEARCH_INDEX_LAG_HOURS`
@@ -762,7 +762,7 @@ backlog tickets. Login is covered.
 | Jobs without a description | `Job.description` is null                                       | A way to paste the description into the Job Detail modal                                               |
 | Unread state               | `Job.viewedAt`                                                  | Styling only: unopened jobs shown bold                                                                 |
 | Login                      | `User`, `Session`, `Account`                                    | Covered: the screen spec now has a `/login` page (shadcn/ui's `login-01` form) and Sign out in the nav |
-| Search terms               | `Resume.searchTerms`                                            | The Upload Resume modal has no field for them                                                          |
+| Search terms               | `Resume.searchTerms`                                            | Covered: editable chips in the Upload Resume modal, suggested by Haiku, with their JSearch cost        |
 
 Suggested way to cover most of these: a filter bar under the resume tabs on the
 Jobs page (home base, remote only, show hidden) with a "last fetched" line

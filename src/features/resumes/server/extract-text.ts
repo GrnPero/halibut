@@ -55,6 +55,20 @@ export async function extractResumeText(file: ResumeFile): Promise<string> {
 }
 
 /**
+ * Reads an uploaded file into memory.
+ *
+ * @param file - The file from the form.
+ * @returns The file, ready for {@link extractResumeText}.
+ */
+export async function toResumeFile(file: File): Promise<ResumeFile> {
+  return {
+    name: file.name,
+    type: file.type,
+    bytes: new Uint8Array(await file.arrayBuffer()),
+  };
+}
+
+/**
  * Tidies extracted text: single spaces, at most one blank line in a row, and
  * no control characters (Postgres rejects NUL in text).
  *

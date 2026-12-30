@@ -29,7 +29,10 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { SearchTermsField } from "@/features/resumes/components/search-terms-field";
+import { useSuggestedTerms } from "@/features/resumes/components/use-suggested-terms";
 import type {
+  ResumeActions,
   ResumeErrorCode,
   UploadLimits,
   UploadResumeAction,
@@ -43,8 +46,8 @@ const BYTES_PER_MB = 1024 * 1024;
 
 /** Props for {@link UploadResumeDialog}. */
 export type UploadResumeDialogProps = {
-  /** The upload Server Action. */
-  action: UploadResumeAction;
+  /** The modal's Server Actions. */
+  actions: ResumeActions;
   /** The largest file and longest name accepted. */
   limits: UploadLimits;
   /** What the button that opens the modal shows. */
@@ -55,11 +58,11 @@ export type UploadResumeDialogProps = {
  * A button that opens the Upload Resume modal. Saving opens the new resume's
  * tab; a failure keeps everything the user filled in.
  *
- * @param props - The action, the limits and the button's contents.
+ * @param props - The actions, the limits and the button's contents.
  * @returns The button and its modal.
  */
 export function UploadResumeDialog({
-  action,
+  actions,
   limits,
   children,
 }: UploadResumeDialogProps) {
@@ -69,14 +72,24 @@ export function UploadResumeDialog({
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<ResumeErrorCode | null>(null);
   const [saving, startSaving] = useTransition();
+  const search = useSuggestedTerms(actions.suggestTerms, setError);
 
   function handleOpenChange(next: boolean) {
     // Closing mid-save would hide how it ended.
     if (saving) return;
 
-    setFile(null);
-    setError(null);
+    pickFile(null);
     setOpen(next);
+  }
+
+  function pickFile(picked: File | null) {
+    const fileError = picked && checkFile(picked, limits);
+
+    setFile(picked);
+    setError(fileError);
+
+    if (picked && !fileError) void search.suggest(picked);
+    else search.reset();
   }
 
   // Not <form action>: React resets the form after an action, dropping the file.
@@ -92,9 +105,10 @@ export function UploadResumeDialog({
     const form = new FormData(event.currentTarget);
 
     form.set("file", file);
+    search.terms.forEach((term) => form.append("searchTerms", term));
 
     startSaving(async () => {
-      const result = await submit(action, form);
+      const result = await submit(actions.upload, form);
 
       // State set after an await needs its own transition.
       startSaving(() => {
@@ -115,20 +129,21 @@ export function UploadResumeDialog({
       <DialogTrigger render={<Button variant="outline" />}>
         {children}
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col">
         <DialogHeader>
           <DialogTitle>{text.title}</DialogTitle>
           <DialogDescription>{text.description}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <FieldGroup>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-col gap-4">
+          {/* Only the fields scroll. The padding keeps focus rings from being cut off. */}
+          <FieldGroup className="-mx-4 min-h-0 no-scrollbar scroll-fade w-auto overflow-y-auto px-4 py-1">
             <Field>
               <FieldLabel htmlFor={`${id}-file`}>{text.fileLabel}</FieldLabel>
               <Input
                 id={`${id}-file`}
                 type="file"
                 accept=".pdf,.docx"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                onChange={(event) => pickFile(event.target.files?.[0] ?? null)}
               />
             </Field>
             <Field>
@@ -142,6 +157,14 @@ export function UploadResumeDialog({
               />
               <FieldDescription>{text.nameHint}</FieldDescription>
             </Field>
+            {file && (
+              <SearchTermsField
+                terms={search.terms}
+                onChange={search.setTerms}
+                creditsPerTerm={search.creditsPerTerm}
+                suggesting={search.suggesting}
+              />
+            )}
             <Field orientation="horizontal">
               <Checkbox id={`${id}-primary`} name="isPrimary" />
               <FieldContent>
@@ -151,10 +174,11 @@ export function UploadResumeDialog({
                 <FieldDescription>{text.primaryHint}</FieldDescription>
               </FieldContent>
             </Field>
-            {error && <FieldError>{errorText(error, limits)}</FieldError>}
           </FieldGroup>
+          {/* Outside the scroll area, so it's never out of sight. */}
+          {error && <FieldError>{errorText(error, limits)}</FieldError>}
           <DialogFooter>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || search.suggesting}>
               {saving ? text.submitting : text.submit}
             </Button>
           </DialogFooter>

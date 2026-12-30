@@ -97,6 +97,17 @@ export const messages = {
       submit: "Save",
       submitting: "Saving…",
     },
+    searchTerms: {
+      label: "Search terms",
+      suggesting: "Reading the resume for search terms…",
+      termLabel: "Search term",
+      addLabel: "Add a term",
+      remove: (term: string) => `Remove ${term}`,
+      empty: "No terms yet. Add some, or save without them.",
+      // "Up to": a term two resumes share is searched once.
+      cost: (terms: number, credits: number) =>
+        `${terms} ${terms === 1 ? "term" : "terms"}: up to ${credits} JSearch ${credits === 1 ? "credit" : "credits"} per Search more.`,
+    },
     // Keyed by ResumeErrorCode.
     errors: {
       FILE_REQUIRED: "Choose a file.",
@@ -160,6 +171,7 @@ export const messages = {
     embeddingFailedLog:
       "Couldn't embed job descriptions; npm run jobs:embed retries them.",
     resumeEmbeddingFailedLog: "Couldn't embed a resume.",
+    suggestTermsFailedLog: "Couldn't suggest search terms for a resume.",
     classifyFailedLog:
       "Couldn't classify a job title; npm run jobs:classify retries it.",
   },

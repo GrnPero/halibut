@@ -5,10 +5,7 @@ import Link from "next/link";
 import { NavLinks } from "@/components/layout/nav-links";
 import { SignOutButton } from "@/components/layout/sign-out-button";
 import { UploadResumeDialog } from "@/features/resumes/components/upload-resume-dialog";
-import type {
-  UploadLimits,
-  UploadResumeAction,
-} from "@/features/resumes/types";
+import type { ResumeActions, UploadLimits } from "@/features/resumes/types";
 import { messages } from "@/lib/messages";
 
 // The one file to replace to change the logo everywhere.
@@ -22,8 +19,8 @@ const LOGO_WIDTH = 65;
 export type NavProps = {
   /** The sign-out Server Action. */
   signOutAction: () => Promise<void>;
-  /** The upload Server Action. */
-  uploadResumeAction: UploadResumeAction;
+  /** The Upload Resume modal's Server Actions. */
+  resumeActions: ResumeActions;
   /** The largest file and longest name an upload accepts. */
   uploadLimits: UploadLimits;
 };
@@ -34,11 +31,7 @@ export type NavProps = {
  * @param props - The Server Actions and upload limits.
  * @returns The top navigation bar.
  */
-export function Nav({
-  signOutAction,
-  uploadResumeAction,
-  uploadLimits,
-}: NavProps) {
+export function Nav({ signOutAction, resumeActions, uploadLimits }: NavProps) {
   return (
     <nav className="border-b">
       {/* Below xs the links wrap to a second row, so nothing overlaps the logo. */}
@@ -65,7 +58,7 @@ export function Nav({
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <UploadResumeDialog action={uploadResumeAction} limits={uploadLimits}>
+          <UploadResumeDialog actions={resumeActions} limits={uploadLimits}>
             <Upload data-icon="inline-start" />
             {/* Icon only on phones; the label stays for screen readers. */}
             <span className="sr-only sm:not-sr-only">

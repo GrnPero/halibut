@@ -20,5 +20,26 @@ export type UploadResumeAction = (
   form: FormData,
 ) => Promise<UploadResumeResult>;
 
+/** What the suggest Server Action hands back for a picked file. */
+export type SuggestTermsResult = {
+  /** Empty when the model failed; the resume can still be saved. */
+  terms: string[];
+  /** JSearch credits one term spends per Search more; null when unknown. */
+  creditsPerTerm: number | null;
+  /** What's wrong with the file, if anything. */
+  error: ResumeErrorCode | null;
+};
+
+/** The suggest Server Action, as the modal calls it. */
+export type SuggestTermsAction = (
+  form: FormData,
+) => Promise<SuggestTermsResult>;
+
+/** The Server Actions the modal calls. */
+export type ResumeActions = {
+  upload: UploadResumeAction;
+  suggestTerms: SuggestTermsAction;
+};
+
 /** The limits the modal checks before sending anything. */
 export type UploadLimits = { maxBytes: number; nameMaxLength: number };
