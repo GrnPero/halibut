@@ -2,9 +2,13 @@ import "server-only";
 
 import type { Prisma } from "@generated/prisma/client";
 
-import type { JobListItem, RankedJobListItem } from "@/features/jobs/types";
+import type {
+  JobListItem,
+  RankedJobListItem,
+  UnrankedJobLists,
+} from "@/features/jobs/types";
 import type { ScopedDb } from "@/server/db/scope/scoped-db";
-import { rankJobsForResume } from "@/server/db/vectors";
+import { rankJobsForResume, unrankedJobs } from "@/server/db/vectors";
 
 // What a job row shows.
 const LIST_ITEM_SELECT = {
@@ -16,6 +20,12 @@ const LIST_ITEM_SELECT = {
   postedAt: true,
   company: { select: { name: true } },
 } satisfies Prisma.JobSelect;
+
+// Email stubs may have no posted date; they go last.
+const NEWEST_FIRST = [
+  { postedAt: { sort: "desc", nulls: "last" } },
+  { firstFoundAt: "desc" },
+] satisfies Prisma.JobOrderByWithRelationInput[];
 
 /**
  * Lists the user's visible jobs, newest posting first. Hides jobs that failed
@@ -31,11 +41,7 @@ export function listJobs(db: ScopedDb): Promise<JobListItem[]> {
       OR: [{ passedHardFilters: true }, { passedHardFilters: null }],
       dismissedAt: null,
     },
-    // Email stubs may have no posted date; they go last.
-    orderBy: [
-      { postedAt: { sort: "desc", nulls: "last" } },
-      { firstFoundAt: "desc" },
-    ],
+    orderBy: NEWEST_FIRST,
     select: LIST_ITEM_SELECT,
   });
 }
@@ -71,4 +77,34 @@ export async function listRankedJobs(
 
     return job ? [{ ...job, matchScore }] : [];
   });
+}
+
+/**
+ * Lists the user's visible jobs that no resume can rank yet, newest posting
+ * first, split by whether they have a description.
+ *
+ * @param db - The user's scoped client.
+ * @param userId - The same user; the vector SQL filters on it.
+ * @returns The two lists; each job is in exactly one.
+ */
+export async function listUnrankedJobs(
+  db: ScopedDb,
+  userId: string,
+): Promise<UnrankedJobLists> {
+  const unranked = await unrankedJobs(userId);
+
+  const jobs = await db.job.findMany({
+    where: { id: { in: unranked.map((job) => job.id) } },
+    orderBy: NEWEST_FIRST,
+    select: LIST_ITEM_SELECT,
+  });
+
+  const described = new Set(
+    unranked.filter((job) => job.hasDescription).map((job) => job.id),
+  );
+
+  return {
+    needsDescription: jobs.filter((job) => !described.has(job.id)),
+    notRankedYet: jobs.filter((job) => described.has(job.id)),
+  };
 }

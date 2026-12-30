@@ -85,6 +85,13 @@ export const messages = {
     matchHint:
       "How similar the posting is to this resume. It orders the list; it isn't a grade.",
     noneRanked: "No ranked jobs yet. Click Search more to fetch some.",
+    // Instead of noneRanked when the sections below hold jobs.
+    onlyUnranked: "None of your jobs can be ranked yet. They're listed below.",
+    // Section headings, keyed by UnrankedJobLists.
+    unranked: {
+      needsDescription: (count: number) => `Needs description (${count})`,
+      notRankedYet: (count: number) => `Not ranked yet (${count})`,
+    },
     // Shown when JOBS_RANK_LIMIT cuts the list.
     topOnly: (limit: number) => `Showing only the top ${limit} matches.`,
     // Keyed by WorkMode; "unknown" shows nothing.

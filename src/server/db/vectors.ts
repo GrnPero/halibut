@@ -19,6 +19,9 @@ export type JobToEmbed = { id: string; description: string };
 /** A job's place in a resume's ranking. */
 export type RankedJob = { id: string; matchScore: number };
 
+/** A job no resume can rank yet, and whether it has a description to embed. */
+export type UnrankedJob = { id: string; hasDescription: boolean };
+
 /**
  * Writes embeddings onto the user's jobs, in one transaction. Jobs that
  * belong to another user, or don't exist, are skipped.
@@ -151,6 +154,26 @@ export function rankJobsForResume(
       AND j."dismissedAt" IS NULL
     ORDER BY j."embedding" <=> r."embedding", j."id"
     LIMIT ${options.limit}
+  `;
+}
+
+/**
+ * Finds the user's visible jobs without an embedding, which
+ * {@link rankJobsForResume} leaves out. A blank description counts as none.
+ *
+ * @param userId - The owner of the jobs.
+ * @returns The jobs, in no particular order.
+ */
+export function unrankedJobs(userId: string): Promise<UnrankedJob[]> {
+  // `~` gives null for a null description, hence the COALESCE.
+  return prisma.$queryRaw<UnrankedJob[]>`
+    SELECT "id",
+      COALESCE("description" ~ '[^[:space:]]', FALSE) AS "hasDescription"
+    FROM "Job"
+    WHERE "userId" = ${userId}::uuid
+      AND "embedding" IS NULL
+      AND "passedHardFilters" IS NOT FALSE
+      AND "dismissedAt" IS NULL
   `;
 }
 

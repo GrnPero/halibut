@@ -8,7 +8,12 @@ import { SearchMoreButton } from "@/features/ingestion/components/search-more-bu
 import { latestRunsBySource } from "@/features/ingestion/server/queries";
 import { JobListSkeleton } from "@/features/jobs/components/job-list-skeleton";
 import { JobRow } from "@/features/jobs/components/job-row";
-import { listJobs, listRankedJobs } from "@/features/jobs/server/queries";
+import { UnrankedSection } from "@/features/jobs/components/unranked-section";
+import {
+  listJobs,
+  listRankedJobs,
+  listUnrankedJobs,
+} from "@/features/jobs/server/queries";
 import { ResumeTabs } from "@/features/resumes/components/resume-tabs";
 import { UploadResumeDialog } from "@/features/resumes/components/upload-resume-dialog";
 import { listResumeTabs } from "@/features/resumes/server/queries";
@@ -25,8 +30,9 @@ export const metadata: Metadata = { title: messages.pages.jobs.title };
 
 /**
  * The Jobs page, the home page: one tab per resume with the job pool ranked
- * against it, and the Search more button that fills the pool, with when each
- * source last fetched. Without a resume, the pool shows newest first.
+ * against it and the jobs that can't be ranked below, and the Search more
+ * button that fills the pool, with when each source last fetched. Without a
+ * resume, the pool shows newest first.
  *
  * @param props.searchParams - `resume` picks the tab.
  * @returns The Jobs page.
@@ -101,20 +107,33 @@ function AddResume({ variant }: { variant: "outline" | "ghost" }) {
 async function RankedJobs({ resumeId }: { resumeId: string }) {
   const { userId } = await verifySession();
   const { rankLimit } = config.jobs;
-  const jobs = await listRankedJobs(await getDb(), userId, resumeId, rankLimit);
+  const db = await getDb();
 
-  if (jobs.length === 0) return <Note>{messages.jobs.noneRanked}</Note>;
+  const [jobs, { needsDescription, notRankedYet }] = await Promise.all([
+    listRankedJobs(db, userId, resumeId, rankLimit),
+    listUnrankedJobs(db, userId),
+  ]);
+
+  const anyUnranked = needsDescription.length + notRankedYet.length > 0;
 
   return (
     <>
-      <ul className="divide-y">
-        {jobs.map(({ matchScore, ...job }) => (
-          <JobRow key={job.id} job={job} matchScore={matchScore} />
-        ))}
-      </ul>
+      {jobs.length === 0 ? (
+        <Note>
+          {anyUnranked ? messages.jobs.onlyUnranked : messages.jobs.noneRanked}
+        </Note>
+      ) : (
+        <ul className="divide-y">
+          {jobs.map(({ matchScore, ...job }) => (
+            <JobRow key={job.id} job={job} matchScore={matchScore} />
+          ))}
+        </ul>
+      )}
       {jobs.length >= rankLimit && (
         <Note>{messages.jobs.topOnly(rankLimit)}</Note>
       )}
+      <UnrankedSection kind="needsDescription" jobs={needsDescription} />
+      <UnrankedSection kind="notRankedYet" jobs={notRankedYet} />
     </>
   );
 }
