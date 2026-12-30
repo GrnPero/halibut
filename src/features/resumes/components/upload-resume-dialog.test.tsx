@@ -1,9 +1,11 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import { UploadResumeDialog } from "@/features/resumes/components/upload-resume-dialog";
 import type {
+  SuggestTermsAction,
+  SuggestTermsResult,
   UploadResumeAction,
   UploadResumeResult,
 } from "@/features/resumes/types";
@@ -31,11 +33,15 @@ beforeEach(() => {
 });
 
 // Opens the dialog and fills it in, ready to save.
-async function openAndFill(action: UploadResumeAction, file = pdf()) {
+async function openAndFill(
+  upload: UploadResumeAction,
+  file = pdf(),
+  suggestTerms = suggesting(),
+) {
   const user = userEvent.setup();
 
   render(
-    <UploadResumeDialog action={action} limits={LIMITS}>
+    <UploadResumeDialog actions={{ upload, suggestTerms }} limits={LIMITS}>
       {TRIGGER}
     </UploadResumeDialog>,
   );
@@ -45,6 +51,17 @@ async function openAndFill(action: UploadResumeAction, file = pdf()) {
 
   return user;
 }
+
+const searchText = messages.resumes.searchTerms;
+
+const suggesting =
+  (fields: Partial<SuggestTermsResult> = {}): SuggestTermsAction =>
+  async () => ({ terms: [], creditsPerTerm: 3, error: null, ...fields });
+
+const shownTerms = () =>
+  screen
+    .queryAllByRole<HTMLInputElement>("textbox", { name: searchText.termLabel })
+    .map((input) => input.value);
 
 const save = () => screen.getByRole("button", { name: text.submit });
 
@@ -95,7 +112,10 @@ describe("UploadResumeDialog", () => {
     const user = userEvent.setup();
 
     render(
-      <UploadResumeDialog action={action} limits={LIMITS}>
+      <UploadResumeDialog
+        actions={{ upload: action, suggestTerms: suggesting() }}
+        limits={LIMITS}
+      >
         {TRIGGER}
       </UploadResumeDialog>,
     );
@@ -168,5 +188,91 @@ describe("UploadResumeDialog", () => {
 
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  test("suggests terms for the picked file and saves the edited ones", async () => {
+    const upload = vi.fn<UploadResumeAction>(async () => ({
+      resumeId: "new-id",
+      error: null,
+    }));
+
+    const user = await openAndFill(
+      upload,
+      pdf(),
+      suggesting({ terms: ["laravel developer", "react developer"] }),
+    );
+
+    expect(shownTerms()).toEqual(["laravel developer", "react developer"]);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: searchText.remove("react developer"),
+      }),
+    );
+    await user.type(
+      screen.getByRole("textbox", { name: searchText.addLabel }),
+      "php developer",
+    );
+    await user.click(save());
+
+    await waitFor(() => expect(upload).toHaveBeenCalledOnce());
+
+    expect(upload.mock.calls[0][0].getAll("searchTerms")).toEqual([
+      "laravel developer",
+      "php developer",
+    ]);
+  });
+
+  test("shows a file problem as soon as the file is picked", async () => {
+    await openAndFill(vi.fn(), pdf(), suggesting({ error: "NO_TEXT" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(errors.NO_TEXT);
+  });
+
+  test("still saves when the suggestion request fails", async () => {
+    const upload = vi.fn<UploadResumeAction>(async () => ({
+      resumeId: "new-id",
+      error: null,
+    }));
+
+    const user = await openAndFill(upload, pdf(), async () => {
+      throw new Error("network down");
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await user.click(save());
+
+    await waitFor(() => expect(push).toHaveBeenCalled());
+  });
+
+  test("can't save while suggesting, and ignores a replaced file's terms", async () => {
+    const first = Promise.withResolvers<SuggestTermsResult>();
+    const second = Promise.withResolvers<SuggestTermsResult>();
+
+    const suggestTerms = vi
+      .fn<SuggestTermsAction>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+
+    const user = await openAndFill(vi.fn(), pdf(), suggestTerms);
+
+    expect(save()).toBeDisabled();
+
+    await user.upload(screen.getByLabelText(text.fileLabel), pdf());
+    await act(async () =>
+      first.resolve({ terms: ["old"], creditsPerTerm: 3, error: "NO_TEXT" }),
+    );
+
+    expect(shownTerms()).toEqual([]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(save()).toBeDisabled();
+
+    await act(async () =>
+      second.resolve({ terms: ["new"], creditsPerTerm: 3, error: null }),
+    );
+
+    expect(shownTerms()).toEqual(["new"]);
+    expect(save()).toBeEnabled();
   });
 });
