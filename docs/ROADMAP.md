@@ -1,6 +1,6 @@
 # Halibut roadmap
 
-As of 2026-12-21. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same story list. This file is the summary and the planned order.
+As of 2026-12-29. Shortcut epic [161](https://app.shortcut.com/personal-projects-15/epic/161) "Halibut - MVP" is the source of truth, and its description carries the same story list. This file is the summary and the planned order.
 
 ## Stories
 
@@ -62,12 +62,12 @@ Pick up the first open story, top to bottom. Each story is one branch and one PR
   - P2: vector module
   - P3: embed jobs during ingestion + `jobs:embed` backfill
   - P4: Haiku fallback for ambiguous titles + `jobs:classify`
-- [ ] sc-189: upload resumes and rank the job list by them, after sc-186
+- [x] sc-189: upload resumes and rank the job list by them (PR #25)
   - P1: resume text extraction (PDF, DOCX)
   - P2: Upload Resume modal + primary resume
   - P3: suggested search terms
   - P4: resume tabs + ranked list
-  - P5: "needs description" section
+  - P5: "Needs description" and "Not ranked yet" sections
 
 ### 7. Job Detail and evaluation
 

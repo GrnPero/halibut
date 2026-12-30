@@ -54,6 +54,10 @@ Main job feed, one feed per resume.
 
 - Before the first upload: a prompt to upload a resume, above the jobs newest first.
 - Full-width list of job rows ranked by match to the active resume, up to `JOBS_RANK_LIMIT` (500); a line at the end says so when the list is cut. Row shows title, company, location/remote, salary if known, match score, posted date.
+- Below it, two collapsible sections for the jobs that can't be ranked, newest first and without a score. Both start closed, are the same in every tab, and are left out when empty:
+  - **Needs description (N):** jobs without a description. Every Larajobs job starts here.
+  - **Not ranked yet (N):** jobs with a description but no embedding, for example because OpenAI couldn't be reached. `npm run jobs:embed` ranks them.
+- When nothing is ranked but the sections have jobs, a line says so.
 - Clicking a row opens the **Job Detail modal** (screen 4).
 
 ---
@@ -146,7 +150,7 @@ These have data behind them in the schema but no screen yet. None of them change
 5. **Show hidden jobs:** a toggle on Jobs that shows jobs hidden by the hard filters or by Not interested, with the reason on each. It's the only way to undo a Not interested.
 6. **Home-base picker:** where on Jobs to pick Pomona, CA or Anaheim, CA and the radius, and where to add or edit home bases.
 7. **Last fetched:** a line near Search more showing when each source last ran and whether it failed.
-8. **Paste a job description:** a way to add the description in the Job Detail modal for jobs that arrive without one (mostly from alert emails).
+8. **Paste a job description:** a way to add the description in the Job Detail modal for jobs that arrive without one (Larajobs and alert emails). Planned in sc-195.
 9. **Search terms on resume upload:** done. The Upload Resume modal suggests them, editable before saving.
 10. **Reconnect Gmail:** a prompt when Gmail access expires (about weekly while the Google project is in Testing status).
 
