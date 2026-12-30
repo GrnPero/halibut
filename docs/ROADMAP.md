@@ -120,3 +120,5 @@ Pick up the first open story, top to bottom. Each story is one branch and one PR
 Not in the pick-up order; picked deliberately.
 
 - [ ] sc-426: bounce the nav logo on hover (motion-safe only)
+- [ ] sc-499: keep embedding batches under OpenAI's per-request token limit
+- [ ] sc-512: load the ranked job list 50 at a time with "Show more", after sc-189
