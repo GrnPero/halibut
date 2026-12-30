@@ -153,7 +153,11 @@ export const config = {
   auth: { passwordMinLength, passwordMaxLength, loginThrottle },
   salary: { hoursPerYear: salaryHoursPerYear },
   ingestion: { staleRunMinutes: ingestionStaleRunMinutes },
-  resumes: { maxBytes: RESUME_MAX_BYTES },
+  resumes: {
+    maxBytes: RESUME_MAX_BYTES,
+    // The name is the tab's label, so keep it short.
+    nameMaxLength: positiveIntFromEnv("RESUME_NAME_MAX_LENGTH", 40),
+  },
   larajobs,
   jsearch,
   llm,

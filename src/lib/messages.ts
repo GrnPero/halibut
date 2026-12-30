@@ -85,6 +85,37 @@ export const messages = {
     workModes: { remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },
     posted: (date: string) => `Posted ${date}`,
   },
+  resumes: {
+    upload: {
+      title: "Upload a resume",
+      description: "Jobs are ranked by how well they match it.",
+      fileLabel: "File (PDF or DOCX)",
+      nameLabel: "Name",
+      nameHint: "The label on its tab.",
+      primaryLabel: "Set as primary",
+      primaryHint: "Its tab comes first. Your first resume is always primary.",
+      submit: "Save",
+      submitting: "Saving…",
+    },
+    // Keyed by ResumeErrorCode.
+    errors: {
+      FILE_REQUIRED: "Choose a file.",
+      TOO_LARGE: (maxMb: number) => `That file is over ${maxMb} MB.`,
+      UNSUPPORTED_TYPE: "Choose a PDF or DOCX file.",
+      UNREADABLE:
+        "Couldn't read that file. It may be damaged or password-protected.",
+      NO_TEXT:
+        "That file has no text in it. If it's a scan, upload the original.",
+      NAME_REQUIRED: "Enter a name.",
+      NAME_TOO_LONG: "That name is too long.",
+      NAME_TAKEN: "You already have a resume with that name.",
+      EMBEDDING_FAILED:
+        "Couldn't process the resume, so it wasn't saved. Try again later.",
+      SAVE_FAILED: "Couldn't save the resume. Try again.",
+    },
+    // Server log line; only the error's name follows it.
+    saveFailedLog: "Couldn't save a resume:",
+  },
   time: {
     // relativeTime() under a minute.
     justNow: "just now",
@@ -128,6 +159,7 @@ export const messages = {
       `The embedding model returned ${actual} vectors for ${expected} inputs.`,
     embeddingFailedLog:
       "Couldn't embed job descriptions; npm run jobs:embed retries them.",
+    resumeEmbeddingFailedLog: "Couldn't embed a resume.",
     classifyFailedLog:
       "Couldn't classify a job title; npm run jobs:classify retries it.",
   },

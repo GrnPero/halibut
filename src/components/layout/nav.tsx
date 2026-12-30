@@ -4,7 +4,11 @@ import Link from "next/link";
 
 import { NavLinks } from "@/components/layout/nav-links";
 import { SignOutButton } from "@/components/layout/sign-out-button";
-import { Button } from "@/components/ui/button";
+import { UploadResumeDialog } from "@/features/resumes/components/upload-resume-dialog";
+import type {
+  UploadLimits,
+  UploadResumeAction,
+} from "@/features/resumes/types";
 import { messages } from "@/lib/messages";
 
 // The one file to replace to change the logo everywhere.
@@ -14,13 +18,27 @@ const LOGO_SRC = "/logo.png";
 const LOGO_HEIGHT = 32;
 const LOGO_WIDTH = 65;
 
+/** Props for {@link Nav}; the layout passes the Server Actions down. */
+export type NavProps = {
+  /** The sign-out Server Action. */
+  signOutAction: () => Promise<void>;
+  /** The upload Server Action. */
+  uploadResumeAction: UploadResumeAction;
+  /** The largest file and longest name an upload accepts. */
+  uploadLimits: UploadLimits;
+};
+
 /**
  * The global nav, identical on every page: logo, page links, account buttons.
  *
- * @param props.signOutAction - The sign-out Server Action, passed down from the layout.
+ * @param props - The Server Actions and upload limits.
  * @returns The top navigation bar.
  */
-export function Nav({ signOutAction }: { signOutAction: () => Promise<void> }) {
+export function Nav({
+  signOutAction,
+  uploadResumeAction,
+  uploadLimits,
+}: NavProps) {
   return (
     <nav className="border-b">
       {/* Below xs the links wrap to a second row, so nothing overlaps the logo. */}
@@ -47,14 +65,13 @@ export function Nav({ signOutAction }: { signOutAction: () => Promise<void> }) {
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {/* Inert until sc-189 wires up the upload modal. */}
-          <Button type="button" variant="outline">
+          <UploadResumeDialog action={uploadResumeAction} limits={uploadLimits}>
             <Upload data-icon="inline-start" />
             {/* Icon only on phones; the label stays for screen readers. */}
             <span className="sr-only sm:not-sr-only">
               {messages.nav.uploadResume}
             </span>
-          </Button>
+          </UploadResumeDialog>
           <SignOutButton action={signOutAction} />
         </div>
       </div>

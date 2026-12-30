@@ -1,6 +1,9 @@
 import "server-only";
 
+import type { Prisma } from "@generated/prisma/client";
+
 import { prisma } from "./prisma";
+import type { ScopedTransaction } from "./scope/scoped-db";
 
 // Halibut: every SQL statement that touches a vector column. Prisma 7 can't
 // read or write `vector` (the columns are `Unsupported`), so this is raw SQL,
@@ -69,6 +72,7 @@ export async function setJobEmbedding(
  * @param userId - The owner of the resume.
  * @param resumeId - The resume.
  * @param vector - Its embedding.
+ * @param scopedTx - The transaction to join; without it, the write gets its own.
  * @returns False when the resume isn't the user's.
  * @throws If the vector holds a number that isn't finite.
  */
@@ -76,15 +80,19 @@ export async function setResumeEmbedding(
   userId: string,
   resumeId: string,
   vector: number[],
+  scopedTx?: ScopedTransaction,
 ): Promise<boolean> {
   const literal = toVectorLiteral(vector);
 
-  const updated = await prisma.$transaction(
-    (tx) => tx.$executeRaw`
-      UPDATE "Resume" SET "embedding" = ${literal}::vector
-      WHERE "id" = ${resumeId}::uuid AND "userId" = ${userId}::uuid
-    `,
-  );
+  const write = (tx: Prisma.TransactionClient) => tx.$executeRaw`
+    UPDATE "Resume" SET "embedding" = ${literal}::vector
+    WHERE "id" = ${resumeId}::uuid AND "userId" = ${userId}::uuid
+  `;
+
+  // A scoped transaction can run raw SQL; its type hides that from feature code.
+  const updated = scopedTx
+    ? await write(scopedTx as unknown as Prisma.TransactionClient)
+    : await prisma.$transaction(write);
 
   return updated === 1;
 }

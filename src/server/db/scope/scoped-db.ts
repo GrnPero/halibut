@@ -67,6 +67,9 @@ type ScopedModels = {
   [M in ScopedModelName as ModelKey<M>]: ScopedDelegate<M>;
 };
 
+/** The scoped client inside a `$transaction`, for helpers that join one. */
+export type ScopedTransaction = ScopedModels;
+
 /** Options for an interactive transaction. */
 type TransactionOptions = {
   maxWait?: number;
@@ -87,7 +90,7 @@ export type ScopedDb = ScopedModels & {
    * @returns What `fn` returns.
    */
   $transaction<R>(
-    fn: (tx: ScopedModels) => Promise<R>,
+    fn: (tx: ScopedTransaction) => Promise<R>,
     options?: TransactionOptions,
   ): Promise<R>;
 };
