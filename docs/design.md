@@ -492,7 +492,8 @@ Prisma 7 cannot read or write vector columns (they are declared
 in `src/server/db/vectors.ts` (`setJobEmbeddings`, `setResumeEmbedding`,
 `jobsMissingEmbedding`, `rankJobsForResume`). Raw SQL skips the user scope, so
 every function there takes `userId` and every statement filters on it. The
-ranking query, run against Postgres 16 with pgvector:
+ranking query, run against Postgres 16 with pgvector (the limit is
+`JOBS_RANK_LIMIT`, 500 by default):
 
 ```sql
 SELECT j."id", 1 - (j."embedding" <=> r."embedding") AS "matchScore"

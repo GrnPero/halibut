@@ -162,6 +162,10 @@ export const config = {
   auth: { passwordMinLength, passwordMaxLength, loginThrottle },
   salary: { hoursPerYear: salaryHoursPerYear },
   ingestion: { staleRunMinutes: ingestionStaleRunMinutes },
+  jobs: {
+    // Most jobs a resume's tab ranks and shows.
+    rankLimit: positiveIntFromEnv("JOBS_RANK_LIMIT", 500),
+  },
   resumes: {
     maxBytes: RESUME_MAX_BYTES,
     // The name is the tab's label, so keep it short.

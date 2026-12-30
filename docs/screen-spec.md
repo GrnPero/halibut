@@ -47,12 +47,13 @@ Main job feed, one feed per resume.
 
 **Resume tabs** (Home only, not in the nav)
 
-- One tab per resume. **Primary first, then the rest alphabetically.**
+- One tab per resume. **Primary first, then the rest alphabetically.** Each tab has its own URL (`/?resume=<id>`); without one, or with an unknown ID, the primary opens.
 - Last tab: **"+ Add resume"** (opens the same Upload Resume modal).
 
 **Body**
 
-- Full-width list of job rows ranked by match to the active resume. Row shows title, company, location/remote, salary if known, match score, posted date.
+- Before the first upload: a prompt to upload a resume, above the jobs newest first.
+- Full-width list of job rows ranked by match to the active resume, up to `JOBS_RANK_LIMIT` (500); a line at the end says so when the list is cut. Row shows title, company, location/remote, salary if known, match score, posted date.
 - Clicking a row opens the **Job Detail modal** (screen 4).
 
 ---

@@ -1,4 +1,9 @@
+import type { Resume } from "@generated/prisma/client";
+
 import type { ResumeFileErrorCode } from "@/features/resumes/server/errors";
+
+/** A resume as a tab on the Jobs page. */
+export type ResumeTab = Pick<Resume, "id" | "label">;
 
 /** Why a resume wasn't saved; keys of `messages.resumes.errors`. */
 export type ResumeErrorCode =

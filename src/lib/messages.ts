@@ -81,11 +81,20 @@ export const messages = {
     locale: "en-US",
     empty: "No jobs yet. Click Search more to fetch some.",
     loading: "Loading jobs…",
+    match: (percent: number) => `${percent}% match`,
+    matchHint:
+      "How similar the posting is to this resume. It orders the list; it isn't a grade.",
+    noneRanked: "No ranked jobs yet. Click Search more to fetch some.",
+    // Shown when JOBS_RANK_LIMIT cuts the list.
+    topOnly: (limit: number) => `Showing only the top ${limit} matches.`,
     // Keyed by WorkMode; "unknown" shows nothing.
     workModes: { remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },
     posted: (date: string) => `Posted ${date}`,
   },
   resumes: {
+    tabs: { label: "Resumes", add: "Add resume" },
+    // On the Jobs page until the first upload.
+    prompt: "Upload a resume to rank these jobs by how well they match it.",
     upload: {
       title: "Upload a resume",
       description: "Jobs are ranked by how well they match it.",

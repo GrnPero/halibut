@@ -2,6 +2,7 @@
 
 import { unstable_rethrow, useRouter } from "next/navigation";
 import {
+  type ComponentProps,
   type ReactNode,
   type SubmitEvent,
   useId,
@@ -31,6 +32,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { SearchTermsField } from "@/features/resumes/components/search-terms-field";
 import { useSuggestedTerms } from "@/features/resumes/components/use-suggested-terms";
+import { resumeTabPath } from "@/features/resumes/tabs";
 import type {
   ResumeActions,
   ResumeErrorCode,
@@ -50,7 +52,9 @@ export type UploadResumeDialogProps = {
   actions: ResumeActions;
   /** The largest file and longest name accepted. */
   limits: UploadLimits;
-  /** What the button that opens the modal shows. */
+  /** The look of the button that opens the modal. */
+  triggerVariant?: ComponentProps<typeof Button>["variant"];
+  /** What that button shows. */
   children: ReactNode;
 };
 
@@ -58,12 +62,13 @@ export type UploadResumeDialogProps = {
  * A button that opens the Upload Resume modal. Saving opens the new resume's
  * tab; a failure keeps everything the user filled in.
  *
- * @param props - The actions, the limits and the button's contents.
+ * @param props - The actions, the limits and the button's look and contents.
  * @returns The button and its modal.
  */
 export function UploadResumeDialog({
   actions,
   limits,
+  triggerVariant = "outline",
   children,
 }: UploadResumeDialogProps) {
   const router = useRouter();
@@ -119,14 +124,14 @@ export function UploadResumeDialog({
         }
 
         setOpen(false);
-        router.push(`/?resume=${result.resumeId}`);
+        router.push(resumeTabPath(result.resumeId));
       });
     });
   }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger render={<Button variant="outline" />}>
+      <DialogTrigger render={<Button variant={triggerVariant} />}>
         {children}
       </DialogTrigger>
       <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col">
