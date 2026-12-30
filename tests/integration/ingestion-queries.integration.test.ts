@@ -4,11 +4,13 @@ import type { User } from "@generated/prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
+  jsearchCreditsPerTerm,
   jsearchSearchInputs,
   latestRunsBySource,
 } from "@/features/ingestion/server/queries";
 import { RunStatus, type SourceKind } from "@/lib/enums";
 import { scopeToUser } from "@/server/db/scope/scoped-client";
+import { config } from "@/server/config";
 import { createTestUser, testPrisma } from "@tests/helpers/db";
 
 const START = new Date("2026-12-10T12:00:00Z");
@@ -68,6 +70,26 @@ describe("jsearchSearchInputs", () => {
           { label: "Pomona", radiusMiles: 50 },
         ],
       },
+    );
+  });
+});
+
+describe("jsearchCreditsPerTerm", () => {
+  it("counts one search per area of this user's, plus one remote", async () => {
+    const other = await createTestUser();
+    const area = { latitude: 34.06, longitude: -117.75, radiusMiles: 50 };
+    const { pagesPerQuery } = config.jsearch;
+
+    await testPrisma.searchArea.createMany({
+      data: [
+        { ...area, userId: user.id, label: "Pomona" },
+        { ...area, userId: user.id, label: "Ontario" },
+        { ...area, userId: other.id, label: "Theirs" },
+      ],
+    });
+
+    expect(await jsearchCreditsPerTerm(scopeToUser(testPrisma, user.id))).toBe(
+      3 * pagesPerQuery,
     );
   });
 });

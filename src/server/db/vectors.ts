@@ -1,6 +1,9 @@
 import "server-only";
 
+import type { Prisma } from "@generated/prisma/client";
+
 import { prisma } from "./prisma";
+import type { ScopedTransaction } from "./scope/scoped-db";
 
 // Halibut: every SQL statement that touches a vector column. Prisma 7 can't
 // read or write `vector` (the columns are `Unsupported`), so this is raw SQL,
@@ -15,6 +18,9 @@ export type JobToEmbed = { id: string; description: string };
 
 /** A job's place in a resume's ranking. */
 export type RankedJob = { id: string; matchScore: number };
+
+/** A job no resume can rank yet, and whether it has a description to embed. */
+export type UnrankedJob = { id: string; hasDescription: boolean };
 
 /**
  * Writes embeddings onto the user's jobs, in one transaction. Jobs that
@@ -69,6 +75,7 @@ export async function setJobEmbedding(
  * @param userId - The owner of the resume.
  * @param resumeId - The resume.
  * @param vector - Its embedding.
+ * @param scopedTx - The transaction to join; without it, the write gets its own.
  * @returns False when the resume isn't the user's.
  * @throws If the vector holds a number that isn't finite.
  */
@@ -76,15 +83,19 @@ export async function setResumeEmbedding(
   userId: string,
   resumeId: string,
   vector: number[],
+  scopedTx?: ScopedTransaction,
 ): Promise<boolean> {
   const literal = toVectorLiteral(vector);
 
-  const updated = await prisma.$transaction(
-    (tx) => tx.$executeRaw`
-      UPDATE "Resume" SET "embedding" = ${literal}::vector
-      WHERE "id" = ${resumeId}::uuid AND "userId" = ${userId}::uuid
-    `,
-  );
+  const write = (tx: Prisma.TransactionClient) => tx.$executeRaw`
+    UPDATE "Resume" SET "embedding" = ${literal}::vector
+    WHERE "id" = ${resumeId}::uuid AND "userId" = ${userId}::uuid
+  `;
+
+  // A scoped transaction can run raw SQL; its type hides that from feature code.
+  const updated = scopedTx
+    ? await write(scopedTx as unknown as Prisma.TransactionClient)
+    : await prisma.$transaction(write);
 
   return updated === 1;
 }
@@ -143,6 +154,26 @@ export function rankJobsForResume(
       AND j."dismissedAt" IS NULL
     ORDER BY j."embedding" <=> r."embedding", j."id"
     LIMIT ${options.limit}
+  `;
+}
+
+/**
+ * Finds the user's visible jobs without an embedding, which
+ * {@link rankJobsForResume} leaves out. A blank description counts as none.
+ *
+ * @param userId - The owner of the jobs.
+ * @returns The jobs, in no particular order.
+ */
+export function unrankedJobs(userId: string): Promise<UnrankedJob[]> {
+  // `~` gives null for a null description, hence the COALESCE.
+  return prisma.$queryRaw<UnrankedJob[]>`
+    SELECT "id",
+      COALESCE("description" ~ '[^[:space:]]', FALSE) AS "hasDescription"
+    FROM "Job"
+    WHERE "userId" = ${userId}::uuid
+      AND "embedding" IS NULL
+      AND "passedHardFilters" IS NOT FALSE
+      AND "dismissedAt" IS NULL
   `;
 }
 

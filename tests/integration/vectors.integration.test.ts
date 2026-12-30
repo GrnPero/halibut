@@ -1,6 +1,6 @@
 // Halibut: the raw-SQL vector module against pgvector. Writes embeddings,
-// finds jobs missing one, and ranks a user's jobs against a resume, never
-// touching another user's rows.
+// finds jobs missing one, ranks a user's jobs against a resume and lists the
+// ones it can't rank, never touching another user's rows.
 
 import type { User } from "@generated/prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -11,6 +11,7 @@ import {
   setJobEmbedding,
   setJobEmbeddings,
   setResumeEmbedding,
+  unrankedJobs,
 } from "@/server/db/vectors";
 import { createTestUser, testPrisma } from "@tests/helpers/db";
 
@@ -259,5 +260,55 @@ describe("jobsMissingEmbedding", () => {
     await createJobs(alice, ["A", "B", "C"]);
 
     expect(await jobsMissingEmbedding(alice.id, 2)).toHaveLength(2);
+  });
+});
+
+describe("unrankedJobs", () => {
+  it.each([
+    ["no description", null, false],
+    ["an empty description", "", false],
+    ["a whitespace-only description", "  \n\t ", false],
+    ["a description", "Build Laravel services.", true],
+  ])("flags a job with %s", async (_case, description, hasDescription) => {
+    const job = await createJob(alice, "Job", { description });
+
+    expect(await unrankedJobs(alice.id)).toEqual([
+      { id: job.id, hasDescription },
+    ]);
+  });
+
+  it("leaves out jobs that have an embedding, whatever their description", async () => {
+    const described = await createJob(alice, "Described");
+    const blank = await createJob(alice, "Blank", { description: "" });
+
+    await setJobEmbeddings(
+      alice.id,
+      [described, blank].map((job) => ({ jobId: job.id, vector: axis(1, 0) })),
+    );
+
+    expect(await unrankedJobs(alice.id)).toEqual([]);
+  });
+
+  it("keeps unchecked jobs, and leaves out dismissed and filtered-out ones", async () => {
+    const unchecked = await createJob(alice, "Unchecked", {
+      passedHardFilters: null,
+    });
+
+    await createJob(alice, "Dismissed", { dismissedAt: new Date() });
+    await createJob(alice, "Filtered", { passedHardFilters: false });
+
+    expect((await unrankedJobs(alice.id)).map((job) => job.id)).toEqual([
+      unchecked.id,
+    ]);
+  });
+
+  it("never returns another user's jobs", async () => {
+    const own = await createJob(alice, "Own");
+
+    await createJob(bob, "Theirs");
+
+    expect((await unrankedJobs(alice.id)).map((job) => job.id)).toEqual([
+      own.id,
+    ]);
   });
 });

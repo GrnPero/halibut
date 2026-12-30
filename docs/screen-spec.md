@@ -25,7 +25,7 @@ Shared layout in `src/app/(main)/layout.tsx`, used by every page except `/login`
   - The hand-drawn Halibut logo (the girlfriend's art), 32px tall, in `public/logo.png` (cropped to the drawing, about 2:1 wide): black on transparent, inverted to white when the OS theme is dark (`dark:invert`).
   - Replacing `public/logo.png` swaps it everywhere. A replacement must also be dark on transparent for the inversion to work, and if its shape differs, update `LOGO_WIDTH` in `src/components/layout/nav.tsx`.
 - **Center/left: nav links:** Jobs (`/`), Applications (`/applications`), Account (`/account`). Highlight the active link; Jobs stays highlighted on `/jobs/[id]`.
-- **Right: Upload Resume** (opens the modal, sc-189) and **Sign out**, which ends the session and goes to `/login`. Upload Resume renders now but does nothing until sc-189.
+- **Right: Upload Resume** (opens the modal) and **Sign out**, which ends the session and goes to `/login`.
 - No per-page buttons in the nav.
 
 ### Page header (per page)
@@ -47,12 +47,17 @@ Main job feed, one feed per resume.
 
 **Resume tabs** (Home only, not in the nav)
 
-- One tab per resume. **Primary first, then the rest alphabetically.**
+- One tab per resume. **Primary first, then the rest alphabetically.** Each tab has its own URL (`/?resume=<id>`); without one, or with an unknown ID, the primary opens.
 - Last tab: **"+ Add resume"** (opens the same Upload Resume modal).
 
 **Body**
 
-- Full-width list of job rows ranked by match to the active resume. Row shows title, company, location/remote, salary if known, match score, posted date.
+- Before the first upload: a prompt to upload a resume, above the jobs newest first.
+- Full-width list of job rows ranked by match to the active resume, up to `JOBS_RANK_LIMIT` (500); a line at the end says so when the list is cut. Row shows title, company, location/remote, salary if known, match score, posted date.
+- Below it, two collapsible sections for the jobs that can't be ranked, newest first and without a score. Both start closed, are the same in every tab, and are left out when empty:
+  - **Needs description (N):** jobs without a description. Every Larajobs job starts here.
+  - **Not ranked yet (N):** jobs with a description but no embedding, for example because OpenAI couldn't be reached. `npm run jobs:embed` ranks them.
+- When nothing is ranked but the sections have jobs, a line says so.
 - Clicking a row opens the **Job Detail modal** (screen 4).
 
 ---
@@ -76,7 +81,9 @@ Application tracking, modeled on the "Applications 2026" Google Sheets tab.
 ## 3. Upload Resume — modal
 
 - Opened from the nav button or the "+ Add resume" tab.
-- File picker (PDF/DOCX), resume name, **Set as primary** checkbox.
+- File picker (PDF/DOCX, 5 MB by default), resume name (its tab's label, unique), **Set as primary** checkbox. The first resume is always the primary.
+- **Search terms:** picking a file suggests 3 to 8, as chips that can be edited, removed or added to. Under them, the most JSearch credits they spend per Search more. If the suggestion fails, the resume can still be saved.
+- If anything fails, nothing is saved: the modal stays open with the file and name, and shows a plain error.
 - On save: the resume is parsed and embedded, and a new tab appears on Home.
 
 ---
@@ -143,8 +150,8 @@ These have data behind them in the schema but no screen yet. None of them change
 5. **Show hidden jobs:** a toggle on Jobs that shows jobs hidden by the hard filters or by Not interested, with the reason on each. It's the only way to undo a Not interested.
 6. **Home-base picker:** where on Jobs to pick Pomona, CA or Anaheim, CA and the radius, and where to add or edit home bases.
 7. **Last fetched:** a line near Search more showing when each source last ran and whether it failed.
-8. **Paste a job description:** a way to add the description in the Job Detail modal for jobs that arrive without one (mostly from alert emails).
-9. **Search terms on resume upload:** a field in the Upload Resume modal showing the suggested search terms, editable before saving.
+8. **Paste a job description:** a way to add the description in the Job Detail modal for jobs that arrive without one (Larajobs and alert emails). Planned in sc-195.
+9. **Search terms on resume upload:** done. The Upload Resume modal suggests them, editable before saving.
 10. **Reconnect Gmail:** a prompt when Gmail access expires (about weekly while the Google project is in Testing status).
 
 ---

@@ -1,27 +1,9 @@
 import "server-only";
 
+import { positiveIntFromEnv } from "@/lib/env";
+import { RESUME_MAX_BYTES } from "@/lib/upload-limit";
+
 // Halibut: tunable values, read from env vars with defaults (≈ Laravel's config/).
-
-/**
- * Reads a positive integer from an env var, or returns the default when unset.
- *
- * @param name - The env var to read.
- * @param fallback - The value when the env var is unset or empty.
- * @returns The parsed integer.
- * @throws If the env var is set but isn't a positive integer.
- */
-function positiveIntFromEnv(name: string, fallback: number): number {
-  const raw = process.env[name]?.trim();
-
-  if (!raw) return fallback;
-
-  const value = Number(raw);
-
-  if (!Number.isSafeInteger(value) || value <= 0)
-    throw new Error(`${name} must be a positive integer, got "${raw}"`);
-
-  return value;
-}
 
 /**
  * Reads a true/false flag from an env var, or returns the default when unset.
@@ -165,12 +147,31 @@ const llm = {
   classifyMaxPerRun: positiveIntFromEnv("CLASSIFY_MAX_PER_RUN", 50),
 } as const;
 
+// Job-search terms Haiku suggests from a resume. Each saved term costs JSearch
+// credits on every Search more.
+const searchTerms = {
+  min: positiveIntFromEnv("SEARCH_TERMS_MIN", 3),
+  max: positiveIntFromEnv("SEARCH_TERMS_MAX", 8),
+  // Characters of the resume sent to the model; more than most resumes have.
+  maxChars: positiveIntFromEnv("SEARCH_TERMS_MAX_CHARS", 12_000),
+};
+
 /** Every tunable value in the app, grouped by area. */
 export const config = {
   app: { origin: appOrigin },
   auth: { passwordMinLength, passwordMaxLength, loginThrottle },
   salary: { hoursPerYear: salaryHoursPerYear },
   ingestion: { staleRunMinutes: ingestionStaleRunMinutes },
+  jobs: {
+    // Most jobs a resume's tab ranks and shows.
+    rankLimit: positiveIntFromEnv("JOBS_RANK_LIMIT", 500),
+  },
+  resumes: {
+    maxBytes: RESUME_MAX_BYTES,
+    // The name is the tab's label, so keep it short.
+    nameMaxLength: positiveIntFromEnv("RESUME_NAME_MAX_LENGTH", 40),
+  },
+  searchTerms,
   larajobs,
   jsearch,
   llm,

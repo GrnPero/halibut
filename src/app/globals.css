@@ -51,6 +51,8 @@
 }
 
 :root {
+  /* Scrollbars and native controls follow the OS theme too. */
+  color-scheme: light dark;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);

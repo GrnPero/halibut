@@ -4,7 +4,7 @@ A personal job-search app. Halibut pulls job postings from several sources into 
 
 The name: a halibut has a minimum keep size. Keep the good ones, throw the rest back.
 
-**Status: in development.** Login, per-user data, ingestion and the Larajobs source are built, with a plain job list and a Search more button. Ranking, evaluation, applications and the other sources are next. Work is tracked in the Shortcut epic "Halibut - MVP" and in [`docs/ROADMAP.md`](docs/ROADMAP.md). Halibut runs locally only. Nothing is hosted.
+**Status: in development.** Login, per-user data, the Larajobs and JSearch sources, resume upload and the ranked job list are built. The job page, evaluation, applications and Gmail alerts are next. Work is tracked in the Shortcut epic "Halibut - MVP" and in [`docs/ROADMAP.md`](docs/ROADMAP.md). Halibut runs locally only. Nothing is hosted.
 
 ## How it works
 
@@ -44,7 +44,7 @@ Each feature gets its own folder in `src/features/<feature>`. `src/app` holds on
 - Node 22.22.2 or later 22.x, Node 24.15 or later 24.x, or Node 26+ (`.nvmrc` pins 22)
 - Docker (for Postgres with pgvector)
 - A Larajobs account, linked from the app's Account page
-- API keys, as features land: Anthropic (role classification now, evaluation later), OpenAI (embeddings), JSearch (paid job search, through OpenWeb Ninja: activate the free plan on JSearch's page first), and a Google Cloud project for Gmail and geocoding. `.env.example` lists them.
+- API keys, as features land: Anthropic (role classification and search-term suggestions now, evaluation later), OpenAI (embeddings; needed to upload a resume), JSearch (paid job search, through OpenWeb Ninja: activate the free plan on JSearch's page first), and a Google Cloud project for Gmail and geocoding. `.env.example` lists them.
 
 ## Run locally
 
@@ -74,9 +74,11 @@ npm run db:seed
 npm run dev                   # http://localhost:3000
 ```
 
-Sign in, open **Account** and click **Link Larajobs** to sign in to Larajobs. Then **Search more** on the Jobs page fetches its jobs. Nothing is fetched until you click it.
+Sign in, open **Account** and click **Link Larajobs** to sign in to Larajobs. Then **Search more** on the Jobs page fetches jobs from Larajobs and JSearch. Nothing is fetched until you click it, and each click spends JSearch credits.
 
-Without the Anthropic or OpenAI key, jobs are still saved, but vague titles keep the role `unknown` and jobs have no embedding to rank by. Fill them in later with:
+Click **Upload Resume** to add a PDF or DOCX resume. Its tab on the Jobs page ranks the jobs against it, and its search terms are what JSearch looks for. Larajobs gives no descriptions, so its jobs are listed under "Needs description" instead of being ranked.
+
+Without the Anthropic or OpenAI key, jobs are still saved, but vague titles keep the role `unknown` and jobs have no embedding to rank by. Uploading a resume needs the OpenAI key; without the Anthropic key, you type its search terms yourself. Fill the jobs in later with:
 
 ```sh
 npm run jobs:classify -- --all   # or --email you@example.com

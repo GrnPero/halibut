@@ -81,9 +81,67 @@ export const messages = {
     locale: "en-US",
     empty: "No jobs yet. Click Search more to fetch some.",
     loading: "Loading jobs…",
+    match: (percent: number) => `${percent}% match`,
+    matchHint:
+      "How similar the posting is to this resume. It orders the list; it isn't a grade.",
+    noneRanked: "No ranked jobs yet. Click Search more to fetch some.",
+    // Instead of noneRanked when the sections below hold jobs.
+    onlyUnranked: "None of your jobs can be ranked yet. They're listed below.",
+    // Section headings, keyed by UnrankedJobLists.
+    unranked: {
+      needsDescription: (count: number) => `Needs description (${count})`,
+      notRankedYet: (count: number) => `Not ranked yet (${count})`,
+    },
+    // Shown when JOBS_RANK_LIMIT cuts the list.
+    topOnly: (limit: number) => `Showing only the top ${limit} matches.`,
     // Keyed by WorkMode; "unknown" shows nothing.
     workModes: { remote: "Remote", hybrid: "Hybrid", onsite: "On-site" },
     posted: (date: string) => `Posted ${date}`,
+  },
+  resumes: {
+    tabs: { label: "Resumes", add: "Add resume" },
+    // On the Jobs page until the first upload.
+    prompt: "Upload a resume to rank these jobs by how well they match it.",
+    upload: {
+      title: "Upload a resume",
+      description: "Jobs are ranked by how well they match it.",
+      fileLabel: "File (PDF or DOCX)",
+      nameLabel: "Name",
+      nameHint: "The label on its tab.",
+      primaryLabel: "Set as primary",
+      primaryHint: "Its tab comes first. Your first resume is always primary.",
+      submit: "Save",
+      submitting: "Saving…",
+    },
+    searchTerms: {
+      label: "Search terms",
+      suggesting: "Reading the resume for search terms…",
+      termLabel: "Search term",
+      addLabel: "Add a term",
+      remove: (term: string) => `Remove ${term}`,
+      empty: "No terms yet. Add some, or save without them.",
+      // "Up to": a term two resumes share is searched once.
+      cost: (terms: number, credits: number) =>
+        `${terms} ${terms === 1 ? "term" : "terms"}: up to ${credits} JSearch ${credits === 1 ? "credit" : "credits"} per Search more.`,
+    },
+    // Keyed by ResumeErrorCode.
+    errors: {
+      FILE_REQUIRED: "Choose a file.",
+      TOO_LARGE: (maxMb: number) => `That file is over ${maxMb} MB.`,
+      UNSUPPORTED_TYPE: "Choose a PDF or DOCX file.",
+      UNREADABLE:
+        "Couldn't read that file. It may be damaged or password-protected.",
+      NO_TEXT:
+        "That file has no text in it. If it's a scan, upload the original.",
+      NAME_REQUIRED: "Enter a name.",
+      NAME_TOO_LONG: "That name is too long.",
+      NAME_TAKEN: "You already have a resume with that name.",
+      EMBEDDING_FAILED:
+        "Couldn't process the resume, so it wasn't saved. Try again later.",
+      SAVE_FAILED: "Couldn't save the resume. Try again.",
+    },
+    // Server log line; only the error's name follows it.
+    saveFailedLog: "Couldn't save a resume:",
   },
   time: {
     // relativeTime() under a minute.
@@ -128,6 +186,8 @@ export const messages = {
       `The embedding model returned ${actual} vectors for ${expected} inputs.`,
     embeddingFailedLog:
       "Couldn't embed job descriptions; npm run jobs:embed retries them.",
+    resumeEmbeddingFailedLog: "Couldn't embed a resume.",
+    suggestTermsFailedLog: "Couldn't suggest search terms for a resume.",
     classifyFailedLog:
       "Couldn't classify a job title; npm run jobs:classify retries it.",
   },
